@@ -30,7 +30,15 @@ func (g *gpuGame) drawToneMarkers(screen *ebiten.Image, freqs []float64, x0, y0,
 		}
 		px := x0 + int(t*float64(w-1))
 		marker := color.RGBA{255, 220, 80, 220}
-		vector.StrokeLine(screen, float32(px), float32(y0), float32(px), float32(y0+h), 1, marker, true)
+		dashedVLine(screen, px, y0, h, marker)
 		ebitenutil.DebugPrintAt(screen, fmt.Sprintf("%.0f", f), px-10, y0+2)
+	}
+}
+
+// dashedVLine — редкий пунктир, чтобы под маркером был виден водопад.
+func dashedVLine(screen *ebiten.Image, x, y0, h int, clr color.RGBA) {
+	const dash, gap = 3, 9
+	for y := y0; y < y0+h; y += dash + gap {
+		vector.FillRect(screen, float32(x), float32(y), 1, float32(min(dash, y0+h-y)), clr, false)
 	}
 }

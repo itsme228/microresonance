@@ -19,6 +19,9 @@ type Listener struct {
 	Buffers     *signal.Buffers
 	CfgFn       func() ingest.Config
 	TsfOffsetFn func() int64
+	// SensorByIP переназначает sensor_id по адресу отправителя
+	// (когда платы прошиты с одинаковым ID).
+	SensorByIP map[string]uint8
 }
 
 func NewListener(addr string, b *signal.Buffers, cfgFn func() ingest.Config) *Listener {
@@ -209,6 +212,9 @@ func (l *Listener) Listen() error {
 			if magic == ingest.MagicDspRaw {
 				readLen = ingest.DspRawPacketLen
 				mode = "RAW_SYNC"
+				if n == ingest.DspRawAdxlLen {
+					readLen = ingest.DspRawAdxlLen
+				}
 			}
 			if n < readLen {
 				log.Printf("[UDP] Short packet for magic 0x%04X: got %d, expected %d", magic, n, readLen)
@@ -219,10 +225,16 @@ func (l *Listener) Listen() error {
 			if err != nil {
 				continue
 			}
+			if ua, ok := from.(*net.UDPAddr); ok {
+				if id, found := l.SensorByIP[ua.IP.String()]; found {
+					res.SensorID = id
+				}
+			}
 			cfg := l.CfgFn()
 
 			// Если это RAW пакет, выполняем демодуляцию на стороне сервера
 			var resonance signal.ResonanceMetrics
+			var iq signal.IQ
 			if magic == ingest.MagicDspRaw {
 				res.DemodFreqHz = float32(cfg.DemodFreqHz)
 				p0, peaks, nPeaks, metrics := signal.AnalyzeResonantResponse(res.RawX, res.RawY, res.RawZ, res.TsfUs, cfg.DemodFreqHz, float64(cfg.AdxlRate))
@@ -232,6 +244,8 @@ func (l *Listener) Listen() error {
 				}
 				res.NPeaks = nPeaks
 				resonance = metrics
+				iq = signal.LockinIQ(res.RawX, res.RawY, res.RawZ, res.TsfUs, cfg.DemodFreqHz, float64(cfg.AdxlRate))
+				signal.Triggers.Push(res.SensorID, iq, cfg.DemodFreqHz, now)
 
 				prev := rawFlowBySensor[res.SensorID]
 				if prev.summaryAt.IsZero() {
@@ -274,8 +288,8 @@ func (l *Listener) Listen() error {
 						res.SensorID, tsfDeltaMs, expectedTsfDeltaMs, reason, res.TsfUs, prev.tsfUs)
 				}
 
-				log.Printf("[RAW-PKT] sensor=%d tsf=%dµs phi=%.1f° n=%d arrival_dt=%.1fms tsf_dt=%.1fms jitter=%.1fms pkt=%d",
-					res.SensorID, res.TsfUs, phiDeg, res.WindowSamples, arrivalDeltaMs, tsfDeltaMs, jitterMs, n)
+				log.Printf("[RAW-PKT] sensor=%d tsf=%dµs phi=%.1f° n=%d arrival_dt=%.1fms tsf_dt=%.1fms jitter=%.1fms pkt=%d from=%s",
+					res.SensorID, res.TsfUs, phiDeg, res.WindowSamples, arrivalDeltaMs, tsfDeltaMs, jitterMs, n, from)
 
 				prev.count++
 				prev.lastPktBytes = n
@@ -342,6 +356,7 @@ func (l *Listener) Listen() error {
 				TransportLatencyMs: latMs,
 				Resonance:          resonance,
 				AdxlRate:           adxlRate,
+				IQ:                 iq,
 			}
 			copyRawTail := func(src []float64, dst *[32]float32, cnt *uint8) {
 				start := len(src) - 32

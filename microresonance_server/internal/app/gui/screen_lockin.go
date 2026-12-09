@@ -272,14 +272,14 @@ func (g *gpuGame) drawLockinWaterfall(screen *ebiten.Image, buf [][]float64, hea
 	if emitterHz > fMinPlot && emitterHz < fMax {
 		t := (math.Log10(emitterHz) - logMin) / (logMax - logMin)
 		cx := x0 + 2 + int(t*float64(innerW))
-		vector.StrokeLine(screen, float32(cx), float32(y0+14), float32(cx), float32(y0+14+innerH), 1.5, color.RGBA{clr.R, clr.G, clr.B, 200}, true)
+		dashedVLine(screen, cx, y0+14, innerH, color.RGBA{clr.R, clr.G, clr.B, 200})
 		ebitenutil.DebugPrintAt(screen, fmt.Sprintf("%.0f", emitterHz), cx-12, y0+14)
 	}
 	// Demod frequency marker (dim cyan): where the lock-in demodulates — shown only when different from emitter.
 	if demodHz > fMinPlot && demodHz < fMax {
 		t := (math.Log10(demodHz) - logMin) / (logMax - logMin)
 		cx := x0 + 2 + int(t*float64(innerW))
-		vector.StrokeLine(screen, float32(cx), float32(y0+14), float32(cx), float32(y0+14+innerH), 1.0, color.RGBA{80, 220, 220, 160}, true)
+		dashedVLine(screen, cx, y0+14, innerH, color.RGBA{80, 220, 220, 160})
 		ebitenutil.DebugPrintAt(screen, fmt.Sprintf("D%.0f", demodHz), cx-12, y0+14+8)
 	}
 	g.drawToneMarkers(screen, g.toneMarkerFreqs(), x0+2, y0+14, innerW, innerH, fMinPlot, fMax, true)

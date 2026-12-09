@@ -23,13 +23,15 @@ import (
 var (
 	addr         = flag.String("addr", ":5555", "Listen address (e.g. :5555)")
 	httpAddr     = flag.String("http", ":8080", "HTTP API listen address")
-	httpsAddr    = flag.String("https", ":443", "HTTPS listen address")
+	httpsAddr    = flag.String("https", "", "HTTPS listen address, e.g. :443 (empty = disabled)")
 	tlsCert      = flag.String("tlsCert", "", "Path to TLS certificate")
 	tlsKey       = flag.String("tlsKey", "", "Path to TLS private key")
 	certDir      = flag.String("certDir", "certs", "Directory for auto-generated TLS cert")
 	acmeWebroot  = flag.String("acmeWebroot", "", "Directory for ACME http-01")
+	sensorMap    = flag.String("sensorMap", "", "Override sensor_id by source IP: ip=id,ip=id (UDP)")
+	record       = flag.Bool("record", false, "Start with telemetry JSONL recording enabled")
 	proto        = flag.String("proto", "udp", "Protocol: tcp or udp")
-	gpu          = flag.Bool("gpu", true, "GPU mode (ebiten): fast rendering")
+	gpu          = flag.Bool("gpu", true, "GPU dashboard (ebiten); default: on when a display is available, else TUI")
 	timeWindow   = flag.Duration("time", 500*time.Millisecond, "Time window")
 	adxlRate     = flag.Int("adxlRate", 4000, "ADXL sample rate (Hz)")
 	adsRate      = flag.Int("adsRate", 40000, "ADS8681 sample rate (Hz)")
@@ -43,6 +45,11 @@ var (
 
 func Main() {
 	flag.Parse()
+	autoSelectGUI()
+	signal.SetPhysioRecording(*record)
+	if err := signal.Triggers.Load("data/classifier.json"); err != nil {
+		log.Printf("[CLASS] load calibration: %v", err)
+	}
 
 	configStore := httpapi.NewConfigStore()
 	bufs := signal.NewBuffers()
@@ -86,6 +93,11 @@ func Main() {
 	// Network Ingest
 	if *proto == "udp" {
 		l := udp.NewListener(*addr, bufs, ingestCfgFn)
+		byIP, err := udp.ParseSensorMap(*sensorMap)
+		if err != nil {
+			log.Fatalf("-sensorMap: %v", err)
+		}
+		l.SensorByIP = byIP
 		l.TsfOffsetFn = configStore.GetTsfOffsetUs
 		go func() {
 			if err := l.Listen(); err != nil {

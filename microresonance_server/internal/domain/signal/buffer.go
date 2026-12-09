@@ -132,6 +132,7 @@ type SensorData struct {
 
 // DspSnapshot — компактный снимок из DspResult, хранится в SensorData.
 type DspSnapshot struct {
+	IQ IQ // 3-осевые квадратуры всего окна (для классификатора)
 	TsfUs              uint64
 	DemodFreqHz        float32
 	PhaseDeg           float32 // peaks[0]
@@ -846,6 +847,8 @@ func (s *SensorData) updatePhysiology(id uint8, snap *DspSnapshot, phase float32
 		TSFUs:     snap.TsfUs,
 		SensorID:  id,
 		Recording: IsVoiceRecording(),
+		IQ:        append([]float64(nil), snap.IQ[:]...),
+		Cue:       Triggers.Cue(id, time.Now()),
 		F1: MimoFreqStats{
 			Freq:  snap.DemodFreqHz,
 			Phase: phase,

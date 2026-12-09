@@ -6,7 +6,7 @@ Go-based real-time acquisition, **802.11 TSF-coherent I/Q lock-in demodulation**
 
 - **Primary Function — Telemetry & Dump Recording:**
   - Receives packed 1460-byte `RawSyncPacket` (`0x4D58`) UDP/TCP frames from `microresonance_receiver` (`ADXL355` 4 kHz + `LSM6DSOX` IMU + `sEMG` + hardware TSF timestamps).
-  - Automatically streams per-frame multi-modal lock-in + IMU + sEMG telemetry to `data/physio/physio_raw_YYYYMMDD_HHMMSS.jsonl` (the exact format analyzed by [`../scripts/analyze_session.py`](../scripts/analyze_session.py) and [`../scripts/verify_paper_claims.py`](../scripts/verify_paper_claims.py)).
+  - While the `REC` toggle in the tab bar is on (off by default; `-record` starts with it on), streams per-frame multi-modal lock-in + IMU + sEMG telemetry to `data/physio/physio_raw_YYYYMMDD_HHMMSS_s<sensor_id>.jsonl` (one file per sensor; the exact format analyzed by [`../scripts/analyze_session.py`](../scripts/analyze_session.py) and [`../scripts/verify_paper_claims.py`](../scripts/verify_paper_claims.py)).
   - Supports on-demand raw session dump toggling (`REC DUMP` button + custom session name on the `FFT` screen).
 - **Coherent 3-Axis Lock-In Demodulation:** Real-time quadrature (`I/Q`) demodulation against the 802.11 Wi-Fi TSF clock (`internal/domain/signal/demod.go`).
 - **HTTP Config & TSF Sync API (`:8080`):** Serves emitter/receiver protocol configuration and measures `X-Device-TSF` clock offsets.
@@ -16,6 +16,7 @@ Go-based real-time acquisition, **802.11 TSF-coherent I/Q lock-in demodulation**
   - **`DYN`** — Real-time phase/magnitude/gyro/sEMG history and polar/Lissajous orbits (`Z` key tares phase).
   - **`RAW`** — Causal time-domain IIR bandpass filterbank waveforms.
   - **`XCORR`** — Cross-correlation across sensors/axes.
+  - **`CLASS`** — Foot-gesture classifier with two analog triggers per sensor (`LIFT` toes up, `PRESS` into the floor). `CALIBRATE` prompts `RELAX`/`LIFT`/`RELAX`/`PRESS` for 3 cycles; each calibrated pose adds islands in 3-axis I/Q space. The self-check figure is leave-one-cycle-out accuracy on the calibration run. Calibration is saved to `data/classifier.json`. Columns: sensor 4 = left leg, sensor 3 = right leg.
   - Right panel: **`EMITTER`** (carrier tones, levels, waveform) and **`RECEIVER`** (demodulation link, probing presets, TSF sync diagnostics).
 
 > **Note:** Earlier unfinished/experimental prototypes (glyph discovery, alphabet clustering, ML trainer, semantic meaning/bindings, VR WebSocket, multi-sensor tomography) are intentionally excluded from `main` and archived on the `wip/experimental-server-archive` branch.
@@ -28,9 +29,10 @@ Requires Go 1.22+ (and standard X11/OpenGL dev headers on Linux for Ebiten GPU m
 cd microresonance_server
 go build -o receiverd ./cmd/receiverd
 
-# GPU dashboard + UDP ingest (:5555) + HTTP emitter/TSF API (:8080)
-./receiverd -gpu -addr=:5555 -http=:8080 -https=""
+# UDP ingest (:5555) + HTTP emitter/TSF API (:8080);
+# GPU dashboard when a display is available, terminal TUI otherwise
+./receiverd
 
-# Headless / terminal TUI fallback
-./receiverd -gpu=false -addr=:5555 -http=:8080 -https=""
+# Force terminal TUI
+./receiverd -gpu=false
 ```

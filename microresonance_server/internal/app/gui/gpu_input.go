@@ -32,6 +32,12 @@ func (g *gpuGame) handleInput() {
 			}
 		}
 
+		if g.recBtnRect.contains(mx, my) {
+			signal.SetPhysioRecording(!signal.IsPhysioRecording())
+			g.inputCooldown = 15
+			return
+		}
+
 		// Выбор сенсора (dropdown)
 		for _, sr := range g.sensorDropdownRects {
 			if sr.rect.contains(mx, my) {
@@ -43,6 +49,21 @@ func (g *gpuGame) handleInput() {
 
 	// Screen-specific input
 	switch g.mainScreen {
+	case "CLASS":
+		if clicked {
+			for _, b := range g.classButtons {
+				if !b.rect.contains(mx, my) {
+					continue
+				}
+				if b.clear {
+					signal.Triggers.Clear(b.id)
+				} else {
+					signal.Triggers.StartCalibration(b.id, time.Now())
+				}
+				g.inputCooldown = 15
+				return
+			}
+		}
 	case "DYN":
 		if clicked {
 			if g.dynVoiceBtnRect.contains(mx, my) {

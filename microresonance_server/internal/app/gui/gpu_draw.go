@@ -1,6 +1,7 @@
 package gui
 
 import (
+	"server/internal/domain/signal"
 	"fmt"
 	"image/color"
 	"math"
@@ -174,7 +175,8 @@ func (g *gpuGame) Draw(screen *ebiten.Image) {
 	addTab("BANDS", bandsTabW)
 	addTab("XCORR", xcorrTabW)
 	addTab("LOCKIN", 56)
-	for _, name := range []string{"RAW", "DYN", "BANDS", "XCORR", "LOCKIN"} {
+	addTab("CLASS", 44)
+	for _, name := range []string{"RAW", "DYN", "BANDS", "XCORR", "LOCKIN", "CLASS"} {
 		r, ok := g.mainTabRects[name]
 		if !ok {
 			continue
@@ -197,6 +199,19 @@ func (g *gpuGame) Draw(screen *ebiten.Image) {
 			label = "LOCK-IN"
 		}
 		ebitenutil.DebugPrintAt(screen, label, r.x+4, r.y+2)
+	}
+	g.recBtnRect = uiRect{tabX + 12, ty0, 76, mainTabH}
+	{
+		r := g.recBtnRect
+		label := "REC: OFF"
+		fill := clrBtn
+		if signal.IsPhysioRecording() {
+			label = "REC: ON"
+			fill = color.RGBA{R: 190, G: 40, B: 40, A: 255}
+		}
+		vector.FillRect(screen, float32(r.x), float32(r.y), float32(r.w), float32(r.h), fill, true)
+		vector.StrokeRect(screen, float32(r.x), float32(r.y), float32(r.w), float32(r.h), 1, clrGrid, true)
+		ebitenutil.DebugPrintAt(screen, label, r.x+8, r.y+2)
 	}
 	tabsDur := time.Since(stageStart)
 	stageStart = time.Now()
@@ -222,6 +237,8 @@ func (g *gpuGame) Draw(screen *ebiten.Image) {
 		DrawXcorrScreen(g, screen, contentW, h)
 	case "LOCKIN":
 		DrawLockinScreen(g, screen, contentW, h)
+	case "CLASS":
+		DrawClassScreen(g, screen, contentW, h)
 	default:
 		DrawLockinScreen(g, screen, contentW, h)
 		contentScreen = "LOCKIN"

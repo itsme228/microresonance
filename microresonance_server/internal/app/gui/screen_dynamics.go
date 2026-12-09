@@ -146,7 +146,14 @@ func DrawDynamicsScreen(g *gpuGame, screen *ebiten.Image, w, h int) {
 					label = "Phase (deg)  X=red  Y=grn  Z=blue"
 				}
 
-				drawDynamicsMultiPlot(g, screen, plotPad+4, py, contentW, plotH, series, clrs, label)
+				switch key {
+				case "delta_phase":
+					drawDynamicsAnglePlot(g, screen, plotPad+4, py, contentW, plotH, series, clrs, label, -180)
+				case "phase_xyz":
+					drawDynamicsAnglePlot(g, screen, plotPad+4, py, contentW, plotH, series, clrs, label, 0)
+				default:
+					drawDynamicsMultiPlot(g, screen, plotPad+4, py, contentW, plotH, series, clrs, label)
+				}
 			} else {
 				data := dynPlotData(g, key)
 				drawDynamicsPlot(g, screen, plotPad+4, py, contentW, plotH, data, def.clr, def.label)

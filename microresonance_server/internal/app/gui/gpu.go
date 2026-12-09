@@ -150,6 +150,10 @@ type gpuGame struct {
 	// Active main screen: "RAW" (FFT) | "DYN" | "BANDS" (RAW) | "XCORR" | "LOCKIN"
 	mainScreen   string
 	mainTabRects map[string]uiRect
+	recBtnRect   uiRect // тумблер записи телеметрии в строке вкладок
+	classButtons []classButton
+	dynAnchor    map[string]float64 // положение угловых трасс на DYN
+	classTextImg *ebiten.Image
 
 	// Selected sensor for plots (-1 = first available)
 	selectedSensorID int

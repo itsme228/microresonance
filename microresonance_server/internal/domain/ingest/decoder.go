@@ -35,7 +35,9 @@ const (
 	DspHeaderLen    = 183
 	DspLsmSlots     = 30                                                               // DSP_LSM_SLOTS в прошивке; 60 → 1940 байт (>MTU), 30 → 1460 байт (<MTU)
 	DspRawPacketLen = 16 + DspRawSamples*6 + 2 + DspLsmSlots*12 + DspLsmSlots*4 + 2 + DspRawSamples*2
-	rawSatAbsG      = 1.95
+	// Укороченный кадр: только ADXL355 (без LSM6DSOX и sEMG), 736 байт.
+	DspRawAdxlLen  = 16 + DspRawSamples*6
+	rawSatAbsG     = 1.95
 	rawSatCountMin  = 2
 )
 
@@ -178,8 +180,8 @@ func DecodeDspPacket(p []byte) (*DspResult, error) {
 	magic := binary.LittleEndian.Uint16(p[0:2])
 
 	if magic == MagicDspRaw {
-		if len(p) < DspRawPacketLen {
-			return nil, fmt.Errorf("dsp: short raw packet %d < %d", len(p), DspRawPacketLen)
+		if len(p) < DspRawAdxlLen {
+			return nil, fmt.Errorf("dsp: short raw packet %d < %d", len(p), DspRawAdxlLen)
 		}
 		windowSamples := binary.LittleEndian.Uint32(p[12:16])
 		rawN := int(windowSamples)

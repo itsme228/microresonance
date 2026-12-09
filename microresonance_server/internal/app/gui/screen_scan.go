@@ -617,7 +617,7 @@ func (g *gpuGame) drawScanAxisWaterfall(screen *ebiten.Image, buf [][]float64, h
 	if carrierHz > fMinPlot && carrierHz < fMax {
 		t := (math.Log10(carrierHz) - logMin) / (logMax - logMin)
 		cx := x0 + 2 + int(t*float64(innerW))
-		vector.StrokeLine(screen, float32(cx), float32(y0+2), float32(cx), float32(y0+2+innerH), 1, color.RGBA{clr.R, clr.G, clr.B, 160}, true)
+		dashedVLine(screen, cx, y0+2, innerH, color.RGBA{clr.R, clr.G, clr.B, 160})
 	}
 	g.drawToneMarkers(screen, g.toneMarkerFreqs(), x0+2, y0+2, innerW, innerH, fMinPlot, fMax, true)
 }
