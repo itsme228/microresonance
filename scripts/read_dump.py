@@ -5,6 +5,7 @@
     for unix_s, kind, value in read(path):
         # kind "state": dict with the drive and calibration cues
         # kind "sensor": dict(id, tsf_us, x, y, z[, lsm_accel, lsm_gyro, emg])
+        # kind "frame": a demodulated frame dict (old physio_raw layout)
 
 Run directly for a summary: scripts/read_dump.py file.mrdump
 """
@@ -51,6 +52,8 @@ def read(path):
                 return
             if kind == 1:
                 yield ns / 1e9, "state", json.loads(data)
+            elif kind == 2:  # a whole telemetry frame as JSON (see jsonl_to_mrdump.py)
+                yield ns / 1e9, "frame", json.loads(data)
             elif (sensor := packet(data)) is not None:
                 yield ns / 1e9, "sensor", sensor
 
@@ -61,6 +64,8 @@ if __name__ == "__main__":
         first, last = first or t, t
         if kind == "state":
             states += 1
+        elif kind == "frame":
+            counts[value.get("sensor_id")] = counts.get(value.get("sensor_id"), 0) + 1
         else:
             counts[value["id"]] = counts.get(value["id"], 0) + 1
     print(f"{(last or 0) - (first or 0):.1f} s, state changes: {states}, packets per sensor: {counts}")

@@ -29,6 +29,9 @@ from pathlib import Path
 import sys
 import numpy as np
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from telemetry import load_frames  # noqa: E402
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DATA_PATH = REPO_ROOT / "physio_raw_20260514_175320.jsonl"
 
@@ -59,8 +62,7 @@ def proto_snr(x: np.ndarray, t_seg: np.ndarray, fs: float) -> tuple[float, float
 
 
 def main() -> int:
-    with DATA_PATH.open("r", encoding="utf-8") as f:
-        recs = [json.loads(line) for line in f if line.strip()]
+    recs = load_frames(sys.argv[1] if len(sys.argv) > 1 else DATA_PATH)
 
     t0 = recs[0]["tsf_us"]
     t = np.array([(r["tsf_us"] - t0) / 1e6 for r in recs], dtype=np.float64)
@@ -102,7 +104,7 @@ def main() -> int:
         print(f"  [{status}] {name:<36s}: measured={val:>9.3f} | paper={target:>9.3f}")
 
     print("=" * 82)
-    print(f"MICRORESONANCE REPRODUCIBILITY AUDIT — {DATA_PATH.name}")
+    print(f"MICRORESONANCE REPRODUCIBILITY AUDIT — {Path(sys.argv[1] if len(sys.argv) > 1 else DATA_PATH).name}")
     print("=" * 82)
 
     chk("Total frames", len(recs), 5136, 0)

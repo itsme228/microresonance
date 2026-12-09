@@ -13,8 +13,12 @@ Generates 4 high-DPI (300 DPI) figures in `paper/figures/` from `physio_raw_2026
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from telemetry import load_frames  # noqa: E402
 import matplotlib.pyplot as plt
 from matplotlib.gridspec import GridSpec
 
@@ -36,8 +40,7 @@ plt.rcParams.update({
 
 
 def load_data(path: Path):
-    with path.open("r", encoding="utf-8") as f:
-        recs = [json.loads(line) for line in f if line.strip()]
+    recs = load_frames(path)
     t0 = recs[0]["tsf_us"]
     t = np.array([(r["tsf_us"] - t0) / 1e6 for r in recs], dtype=np.float64)
     fs = 1.0 / float(np.median(np.diff(t)))
@@ -143,7 +146,7 @@ def label_6_states(d):
 
 
 def main():
-    d = load_data(DATA_PATH)
+    d = load_data(Path(sys.argv[1]) if len(sys.argv) > 1 else DATA_PATH)
     t = d["t"]
     fs = d["fs"]
     labels, state_names = label_6_states(d)

@@ -3,6 +3,7 @@
 // Формат .mrdump: строка "MRDUMP1\n", затем записи
 // [int64 unix_ns][uint8 тип][uint32 длина][данные], всё little-endian.
 // Тип 0 — UDP-пакет как пришёл, тип 1 — JSON-пометка о состоянии (излучение, подсказки).
+// Тип 2 сервер не пишет: это готовый кадр в JSON (так scripts/jsonl_to_mrdump.py хранит старые jsonl-логи).
 // Читалка: scripts/read_dump.py.
 package rawdump
 

@@ -25,26 +25,13 @@ import matplotlib.pyplot as plt
 from matplotlib.gridspec import GridSpec
 import numpy as np
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from telemetry import load_frames  # noqa: E402
 
-def load_session(jsonl_path: Path) -> List[Dict[str, Any]]:
-    """Load non-empty JSONL records from a raw telemetry dump."""
-    if not jsonl_path.is_file():
-        raise FileNotFoundError(f"Telemetry file not found: {jsonl_path}")
 
-    records: List[Dict[str, Any]] = []
-    with jsonl_path.open("r", encoding="utf-8") as f:
-        for line_num, line in enumerate(f, start=1):
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                records.append(json.loads(line))
-            except json.JSONDecodeError as exc:
-                raise ValueError(f"Invalid JSON on line {line_num} of {jsonl_path}: {exc}") from exc
-
-    if not records:
-        raise ValueError(f"No valid records found in {jsonl_path}")
-    return records
+def load_session(path: Path) -> List[Dict[str, Any]]:
+    """Load frames from a .jsonl log or a .mrdump dump (see telemetry.py)."""
+    return load_frames(path)
 
 
 def extract_signals(records: List[Dict[str, Any]]) -> Dict[str, np.ndarray]:
