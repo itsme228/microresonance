@@ -1,0 +1,99 @@
+package probe
+
+import (
+	"math"
+	"math/cmplx"
+	"math/rand"
+	"testing"
+	"time"
+)
+
+// feed шлёт n окон сигнала с заданными тонами на ось Z.
+func feed(a *Analyzer, rate float64, n int, tones map[float64][2]float64) {
+	tsf := 1234567.0e3
+	now := time.Now()
+	for w := 0; w < n; w++ {
+		var x, y, z [120]float64
+		for k := range z {
+			t := tsf*1e-6 + float64(k)/rate
+			for f, p := range tones {
+				z[k] += p[0] * math.Sin(2*math.Pi*math.Mod(f*t, 1)+p[1])
+			}
+			z[k] += 1 + 0.0005*rand.NormFloat64() // гравитация и шум
+		}
+		a.Push(3, x[:], y[:], z[:], uint64(math.Round(tsf)), 0, now)
+		tsf += 120 / rate * 1e6
+	}
+}
+
+func TestSeparatesTonesWithRealSampleRate(t *testing.T) {
+	a := New()
+	a.SetDriveFunc(func() Drive { return Drive{Tones: []float64{300, 304}} })
+	feed(a, 4036, 134, map[float64][2]float64{300: {0.010, 0.5}, 304: {0.004, -1}})
+	s := a.Snapshot(time.Now())[0]
+	if math.Abs(s.Rate-4036) > 3 {
+		t.Fatalf("rate %v", s.Rate)
+	}
+	for i, want := range [][2]float64{{0.010, 0.5}, {0.004, -1}} {
+		got := s.Tones[i]
+		if math.Abs(got.Amp-want[0]) > 0.0007 {
+			t.Errorf("tone %d amp %v want %v", i, got.Amp, want[0])
+		}
+		if math.Abs(got.Phase-want[1]*180/math.Pi) > 8 {
+			t.Errorf("tone %d phase %v want %v", i, got.Phase, want[1]*180/math.Pi)
+		}
+	}
+	if s.Tones[0].SNR < 25 || math.Abs(s.Tones[0].Drift) > 3 {
+		t.Errorf("snr %v drift %v", s.Tones[0].SNR, s.Tones[0].Drift)
+	}
+	bin, amp := a.Spectrum(3, 600)
+	if p := amp[int(300/bin+0.5)]; p < 0.004 {
+		t.Errorf("spectrum peak %v", p)
+	}
+}
+
+func TestSolveFocusNullContrast(t *testing.T) {
+	e := func(m, deg float64) complex128 { return cmplx.Rect(m, deg*math.Pi/180) }
+	paths := map[uint8]Path{
+		3: {Left: Vec{0, 0, e(0.010, 0)}, Right: Vec{0, 0, e(0.010, 90)}},
+		4: {Left: Vec{e(0.008, 0), 0, 0}, Right: Vec{e(0.008, -90), 0, 0}},
+	}
+	f, ok := Solve(paths, 3, ModeFocus, 20, 1e-4)
+	if !ok || math.Abs(f.Phase-270) > 2 || f.Left != 20 || f.Right != 20 {
+		t.Fatalf("focus %+v", f)
+	}
+	// в этой геометрии фаза 270° усиливает 3-й и гасит... проверяем обе цели
+	n, ok := Solve(paths, 4, ModeNull, 20, 1e-4)
+	if !ok || Predict(paths[4], n) > 0.1*Predict(paths[3], n) {
+		t.Fatalf("null %+v: %v vs %v", n, Predict(paths[4], n), Predict(paths[3], n))
+	}
+	c, ok := Solve(paths, 3, ModeContrast, 20, 1e-4)
+	if !ok || Predict(paths[3], c) < 10*Predict(paths[4], c) {
+		t.Fatalf("contrast %+v", c)
+	}
+}
+
+// Шум не должен зависеть от силы несущей: иначе С/Ш упирается в потолок.
+func TestSNRFollowsCarrierStrength(t *testing.T) {
+	snr := func(amp float64) float64 {
+		a := New()
+		a.SetDriveFunc(func() Drive { return Drive{Tones: []float64{266.7}} })
+		feed(a, 4009, 134, map[float64][2]float64{266.7: {amp, 0.3}})
+		return a.Snapshot(time.Now())[0].Tones[0].SNR
+	}
+	weak, strong := snr(0.005), snr(0.200)
+	if strong-weak < 22 {
+		t.Fatalf("32 dB stronger carrier gave snr %.1f -> %.1f", weak, strong)
+	}
+}
+
+// Слабый тон рядом с сильным не должен «вращаться» из-за протечки соседа.
+func TestNoFalseDriftNextToStrongTone(t *testing.T) {
+	a := New()
+	a.SetDriveFunc(func() Drive { return Drive{Tones: []float64{266.7, 270.7}} })
+	feed(a, 4009, 134, map[float64][2]float64{266.7: {0.240, 0.3}, 270.7: {0.027, 1.2}})
+	weak := a.Snapshot(time.Now())[0].Tones[1]
+	if math.Abs(weak.Drift) > 3 || math.Abs(weak.Amp-0.027) > 0.002 {
+		t.Fatalf("drift %v amp %v", weak.Drift, weak.Amp)
+	}
+}

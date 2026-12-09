@@ -1,21 +1,24 @@
 package core
 
 import (
-	"flag"
 	"log"
+	"net"
 	"os"
-	"runtime"
+	"os/exec"
 )
 
-// autoSelectGUI переключает в TUI, если -gpu не задан явно и графики нет.
-func autoSelectGUI() {
-	explicit := false
-	flag.Visit(func(f *flag.Flag) { explicit = explicit || f.Name == "gpu" })
-	if explicit || runtime.GOOS != "linux" {
-		return
+// serveWeb печатает адрес интерфейса, при наличии графики открывает браузер и ждёт.
+func serveWeb() {
+	_, port, err := net.SplitHostPort(*httpAddr)
+	if err != nil {
+		log.Fatalf("-ui=web needs -http: %v", err)
 	}
-	if os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "" {
-		log.Print("no display found, starting terminal UI")
-		*gpu = false
+	url := "http://localhost:" + port + "/"
+	log.Printf("[web] interface: %s", url)
+	if *openBrowser && (os.Getenv("DISPLAY") != "" || os.Getenv("WAYLAND_DISPLAY") != "") {
+		if err := exec.Command("xdg-open", url).Start(); err != nil {
+			log.Printf("[web] open browser: %v", err)
+		}
 	}
+	select {}
 }

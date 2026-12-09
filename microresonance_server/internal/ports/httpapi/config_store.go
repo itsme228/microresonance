@@ -19,24 +19,13 @@ import (
 	"server/internal/domain/signal"
 )
 
-const rawSyncWindowSamples = 120
-
-func snapFrequencyToReceiverBin(freqHz float64, adxlRate int) float64 {
+// snapFrequencyToReceiverBin округляет до 0.01 Гц. Раньше частоты прижимались к сетке
+// 33.3 Гц (окно 30 мс), но это запрещало биения; анализ идёт когерентно по TSF.
+func snapFrequencyToReceiverBin(freqHz float64, _ int) float64 {
 	if freqHz <= 0 {
 		return freqHz
 	}
-	if adxlRate <= 0 {
-		adxlRate = 4000
-	}
-	binHz := float64(adxlRate) / rawSyncWindowSamples
-	if binHz <= 0 {
-		return freqHz
-	}
-	snapped := math.Round(freqHz/binHz) * binHz
-	if snapped < 0.2 {
-		snapped = 0.2
-	}
-	return snapped
+	return math.Max(0.2, math.Round(freqHz*100)/100)
 }
 
 func SnapProtocolFrequency(freqHz float64, adxlRate int) float64 {
@@ -129,6 +118,8 @@ type Tone struct {
 	RightLevel   float64 `json:"rightLevel"`
 	LeftEnabled  bool    `json:"leftEnabled"`
 	RightEnabled bool    `json:"rightEnabled"`
+	LeftPhase    float64 `json:"leftPhase,omitempty"` // град
+	RightPhase   float64 `json:"rightPhase,omitempty"`
 }
 
 // ProtocolConfig — операторский протокол (full set).
@@ -158,6 +149,11 @@ type ProtocolConfig struct {
 	Level2     int     `json:"level2"`
 	MimoLocked bool    `json:"mimoLocked"`
 	Tones      []Tone  `json:"tones"` // Dynamic up to 10 tones
+
+	// Чирп, определённый во времени TSF (preset "chirp")
+	ChirpF0 float64 `json:"chirpF0,omitempty"`
+	ChirpF1 float64 `json:"chirpF1,omitempty"`
+	ChirpMs int     `json:"chirpMs,omitempty"`
 
 	// Live Metrics for Logging/ITR
 	LiveITR     float64 `json:"liveItr"`
@@ -540,11 +536,12 @@ func syncTransmitterFromProtocolLocked(p *ProtocolConfig, t *TransmitterConfig) 
 	leftFreq := p.Frequency
 	rightFreq := p.FrequencyR
 	for _, tone := range p.Tones {
-		if toneEnabledLeft(tone) {
+		// опорный тон приёмника — первый включённый
+		if toneEnabledLeft(tone) && !leftToneOn {
 			leftToneOn = true
 			leftFreq = tone.Freq
 		}
-		if toneEnabledRight(tone) {
+		if toneEnabledRight(tone) && !rightToneOn {
 			rightToneOn = true
 			rightFreq = tone.Freq
 		}

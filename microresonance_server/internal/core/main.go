@@ -18,6 +18,7 @@ import (
 	"server/internal/ports/httpapi"
 	"server/internal/ports/tcp"
 	"server/internal/ports/udp"
+	"server/internal/ports/webui"
 )
 
 var (
@@ -31,7 +32,8 @@ var (
 	sensorMap    = flag.String("sensorMap", "", "Override sensor_id by source IP: ip=id,ip=id (UDP)")
 	record       = flag.Bool("record", false, "Start with telemetry JSONL recording enabled")
 	proto        = flag.String("proto", "udp", "Protocol: tcp or udp")
-	gpu          = flag.Bool("gpu", true, "GPU dashboard (ebiten); default: on when a display is available, else TUI")
+	uiKind       = flag.String("ui", "web", "Interface: web (browser, default), gpu (old ebiten window), tui")
+	openBrowser  = flag.Bool("open", true, "Open the web interface in a browser")
 	timeWindow   = flag.Duration("time", 500*time.Millisecond, "Time window")
 	adxlRate     = flag.Int("adxlRate", 4000, "ADXL sample rate (Hz)")
 	adsRate      = flag.Int("adsRate", 40000, "ADS8681 sample rate (Hz)")
@@ -45,7 +47,6 @@ var (
 
 func Main() {
 	flag.Parse()
-	autoSelectGUI()
 	signal.SetPhysioRecording(*record)
 	if err := signal.Triggers.Load("data/classifier.json"); err != nil {
 		log.Printf("[CLASS] load calibration: %v", err)
@@ -58,6 +59,7 @@ func Main() {
 	if *httpAddr != "" || *httpsAddr != "" {
 		mux := http.NewServeMux()
 		httpapi.RegisterHTTPAPI(mux, configStore, bufs)
+		webui.Register(mux, configStore)
 
 		if *acmeWebroot != "" {
 			acmeChallengeDir := filepath.Join(*acmeWebroot, ".well-known", "acme-challenge")
@@ -121,9 +123,12 @@ func Main() {
 		go dl.Run()
 	}
 
-	if *gpu {
+	switch *uiKind {
+	case "web":
+		serveWeb()
+	case "gpu":
 		gui.Run(bufs, configStore)
-	} else {
+	default:
 		app := tui.NewApp(bufs, ingestCfgFn, *refresh, plotW, plotH, timeWindow, logLines)
 		if err := app.Run(); err != nil {
 			fmt.Fprintf(os.Stderr, "TUI error: %v\n", err)

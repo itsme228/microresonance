@@ -1,0 +1,278 @@
+// Package webui — веб-интерфейс и его API поверх того же HTTP-сервера, что опрашивают платы.
+package webui
+
+import (
+	"embed"
+	"encoding/json"
+	"io/fs"
+	"math"
+	"math/cmplx"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"server/internal/domain/probe"
+	"server/internal/domain/signal"
+	"server/internal/ports/httpapi"
+)
+
+//go:embed static
+var static embed.FS
+
+// MaxSide — сумма уровней всех тонов одного излучателя не должна резаться на ЦАП.
+const MaxSide = 98.0
+
+type server struct {
+	store *httpapi.ConfigStore
+	an    *probe.Analyzer
+	cls   *signal.Classifier
+	focus focusState
+}
+
+// DriveFrom переводит протокол в то, что анализатору ждать от датчиков.
+func DriveFrom(p httpapi.ProtocolConfig) probe.Drive {
+	if p.Preset == "chirp" {
+		return probe.Drive{Chirp: true, F0: p.ChirpF0, F1: p.ChirpF1, ChirpMs: p.ChirpMs}
+	}
+	d := probe.Drive{}
+	for _, t := range p.Tones {
+		if (t.LeftEnabled || t.RightEnabled) && t.Freq > 0 {
+			d.Tones = append(d.Tones, t.Freq)
+		}
+	}
+	return d
+}
+
+// Register вешает интерфейс на "/" и его API на /api/….
+func Register(mux *http.ServeMux, store *httpapi.ConfigStore) {
+	s := &server{store: store, an: probe.Default, cls: signal.Triggers}
+	s.an.SetDriveFunc(func() probe.Drive { return DriveFrom(store.GetProtocol()) })
+	files, _ := fs.Sub(static, "static")
+	mux.Handle("/", http.FileServer(http.FS(files)))
+	mux.HandleFunc("GET /api/live", s.live)
+	mux.HandleFunc("GET /api/spectrum", s.spectrum)
+	mux.HandleFunc("POST /api/drive", s.post(s.drive))
+	mux.HandleFunc("POST /api/record", s.post(s.record))
+	mux.HandleFunc("POST /api/classifier", s.post(s.classifier))
+	mux.HandleFunc("POST /api/focus", s.post(s.focusAction))
+}
+
+func writeJSON(w http.ResponseWriter, v any) {
+	b, err := json.Marshal(v)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Write(b)
+}
+
+// post принимает только application/json: чужая страница в браузере не сможет
+// отправить такой запрос без разрешения сервера (CORS preflight).
+func (s *server) post(h func(body *json.Decoder) error) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+			http.Error(w, "want application/json", http.StatusUnsupportedMediaType)
+			return
+		}
+		if err := h(json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16))); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		writeJSON(w, map[string]bool{"ok": true})
+	}
+}
+
+type driveMsg struct {
+	Preset  string         `json:"preset"`
+	Tones   []httpapi.Tone `json:"tones"`
+	ChirpF0 float64        `json:"chirpF0"`
+	ChirpF1 float64        `json:"chirpF1"`
+	ChirpMs int            `json:"chirpMs"`
+	Stop    bool           `json:"stop"`
+}
+
+func clamp(v, lo, hi float64) float64 { return math.Max(lo, math.Min(hi, v)) }
+
+// sanitize ограничивает частоты и уровни; сторону с суммой выше MaxSide ужимает целиком.
+func sanitize(tones []httpapi.Tone) []httpapi.Tone {
+	if len(tones) > 8 {
+		tones = tones[:8]
+	}
+	out := make([]httpapi.Tone, 0, len(tones))
+	var sumL, sumR float64
+	for _, t := range tones {
+		t.Freq = clamp(t.Freq, 20, 1900)
+		t.LeftLevel, t.RightLevel = clamp(t.LeftLevel, 0, 100), clamp(t.RightLevel, 0, 100)
+		t.LeftPhase = math.Mod(math.Mod(t.LeftPhase, 360)+360, 360)
+		t.RightPhase = math.Mod(math.Mod(t.RightPhase, 360)+360, 360)
+		if t.LeftEnabled {
+			sumL += t.LeftLevel
+		}
+		if t.RightEnabled {
+			sumR += t.RightLevel
+		}
+		out = append(out, t)
+	}
+	for i := range out {
+		if sumL > MaxSide {
+			out[i].LeftLevel *= MaxSide / sumL
+		}
+		if sumR > MaxSide {
+			out[i].RightLevel *= MaxSide / sumR
+		}
+	}
+	return out
+}
+
+func (s *server) apply(m driveMsg) {
+	p := s.store.GetProtocol()
+	if len(m.Tones) > 0 {
+		p.Tones = sanitize(m.Tones)
+		p.Frequency = p.Tones[0].Freq
+	}
+	p.Preset, p.SessionState = "manual", "idle"
+	if m.Preset == "chirp" {
+		p.Preset, p.SessionState = "chirp", "running"
+		p.ChirpF0 = clamp(m.ChirpF0, 20, 1800)
+		p.ChirpF1 = clamp(m.ChirpF1, p.ChirpF0+50, 1900)
+		p.ChirpMs = int(clamp(float64(m.ChirpMs), 1000, 60000))
+	}
+	p.PanicStop = m.Stop
+	p.Mode, p.Channel, p.Linked, p.ReceiverLinked = "stereo", "Both", true, true
+	p.PhaseOffset, p.PhaseL, p.FreqStep, p.ProbingMode = 0, 0, 0, ""
+	s.store.SetProtocol(p)
+}
+
+func (s *server) drive(body *json.Decoder) error {
+	var m driveMsg
+	if err := body.Decode(&m); err != nil {
+		return err
+	}
+	s.focus.cancel()
+	s.apply(m)
+	return nil
+}
+
+func (s *server) record(body *json.Decoder) error {
+	var m struct {
+		On bool `json:"on"`
+	}
+	if err := body.Decode(&m); err != nil {
+		return err
+	}
+	signal.SetPhysioRecording(m.On)
+	return nil
+}
+
+func (s *server) classifier(body *json.Decoder) error {
+	var m struct {
+		Sensor uint8  `json:"sensor"`
+		Action string `json:"action"`
+	}
+	if err := body.Decode(&m); err != nil {
+		return err
+	}
+	switch m.Action {
+	case "calibrate":
+		s.cls.StartCalibration(m.Sensor, time.Now())
+	case "clear":
+		s.cls.Clear(m.Sensor)
+	}
+	return nil
+}
+
+type point struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
+	C int     `json:"c"`
+}
+
+type classView struct {
+	Lift        float64 `json:"lift"`
+	Press       float64 `json:"press"`
+	Unknown     bool    `json:"unknown"`
+	Calibrated  bool    `json:"calibrated"`
+	StaleFreq   float64 `json:"staleFreq"`
+	Accuracy    float64 `json:"accuracy"`
+	Calibrating bool    `json:"calibrating"`
+	Cue         string  `json:"cue"`
+	CueLeft     float64 `json:"cueLeft"`
+	Cycle       int     `json:"cycle"`
+	Cycles      int     `json:"cycles"`
+	Islands     []point `json:"islands"`
+	Trail       []point `json:"trail"`
+}
+
+func (s *server) classView(id uint8, now time.Time) classView {
+	v := s.cls.View(id, now)
+	out := classView{Lift: v.Trigger[signal.Lift], Press: v.Trigger[signal.Press], Unknown: v.Unknown,
+		Calibrated: len(v.Poses) > 0, StaleFreq: v.StaleFreq, Calibrating: v.Calibrating, Cue: v.Cue,
+		CueLeft: v.CueLeft.Seconds(), Cycle: v.Cycle, Cycles: signal.CalibCycles, Islands: []point{}, Trail: []point{}}
+	var all []signal.IQ
+	for _, p := range v.Poses {
+		for _, sm := range p.Samples {
+			all = append(all, sm.V)
+		}
+		out.Accuracy += p.Accuracy / float64(len(v.Poses))
+	}
+	trail := v.Trail
+	if len(trail) > 60 {
+		trail = trail[len(trail)-60:]
+	}
+	basis := all
+	if len(basis) < 3 {
+		basis = trail
+	}
+	if len(basis) < 3 {
+		return out
+	}
+	c, a1, a2 := signal.Projection2D(basis)
+	for _, p := range v.Poses {
+		for _, sm := range p.Samples {
+			x, y := signal.Project(sm.V, c, a1, a2)
+			out.Islands = append(out.Islands, point{x, y, sm.Class})
+		}
+	}
+	for _, q := range trail {
+		x, y := signal.Project(q, c, a1, a2)
+		out.Trail = append(out.Trail, point{X: x, Y: y})
+	}
+	return out
+}
+
+func (s *server) live(w http.ResponseWriter, _ *http.Request) {
+	now := time.Now()
+	p := s.store.GetProtocol()
+	sensors := s.an.Snapshot(now)
+	classes := map[string]classView{}
+	for _, st := range sensors {
+		classes[strconv.Itoa(int(st.ID))] = s.classView(st.ID, now)
+	}
+	out := map[string]any{
+		"drive": driveMsg{Preset: p.Preset, Tones: p.Tones, ChirpF0: p.ChirpF0, ChirpF1: p.ChirpF1, ChirpMs: p.ChirpMs, Stop: p.PanicStop},
+		"tx":    s.an.Tx(now), "sensors": sensors, "class": classes,
+		"recording": signal.IsPhysioRecording(), "focus": s.focus.view(),
+	}
+	if p.Preset == "chirp" {
+		out["sweep"] = s.an.Sweep()
+	}
+	writeJSON(w, out)
+}
+
+func (s *server) spectrum(w http.ResponseWriter, r *http.Request) {
+	id, _ := strconv.Atoi(r.URL.Query().Get("sensor"))
+	bin, amp := s.an.Spectrum(uint8(id), 1200)
+	writeJSON(w, map[string]any{"binHz": bin, "amp": amp})
+}
+
+// polar — вектор амплитуд для расчётов в браузере: [модуль, фаза°] по осям.
+func polar(v probe.Vec) [3][2]float64 {
+	var out [3][2]float64
+	for i, c := range v {
+		out[i] = [2]float64{cmplx.Abs(c), cmplx.Phase(c) * 180 / math.Pi}
+	}
+	return out
+}

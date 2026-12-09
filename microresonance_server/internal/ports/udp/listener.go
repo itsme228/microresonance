@@ -9,6 +9,7 @@ import (
 	"os"
 	"runtime"
 	"server/internal/domain/ingest"
+	"server/internal/domain/probe"
 	"server/internal/domain/signal"
 	"strings"
 	"time"
@@ -186,6 +187,7 @@ func (l *Listener) Listen() error {
 					line = strings.TrimSpace(line)
 					if line != "" {
 						log.Printf("[FW-UDP:%s] %s", from.String(), line)
+						probe.Default.TxLog(line, now)
 					}
 				}
 				l.Buffers.Mu.Lock()
@@ -246,6 +248,7 @@ func (l *Listener) Listen() error {
 				resonance = metrics
 				iq = signal.LockinIQ(res.RawX, res.RawY, res.RawZ, res.TsfUs, cfg.DemodFreqHz, float64(cfg.AdxlRate))
 				signal.Triggers.Push(res.SensorID, iq, cfg.DemodFreqHz, now)
+				probe.Default.Push(res.SensorID, res.RawX, res.RawY, res.RawZ, res.TsfUs, spread(res.LsmGyroX, res.LsmGyroY, res.LsmGyroZ), now)
 
 				prev := rawFlowBySensor[res.SensorID]
 				if prev.summaryAt.IsZero() {
@@ -439,4 +442,23 @@ func mathAbs(v float64) float64 {
 		return -v
 	}
 	return v
+}
+
+// spread — СКО по всем трём осям: мера движения по гироскопу.
+func spread(axes ...[]float64) float64 {
+	total := 0.0
+	for _, v := range axes {
+		if len(v) < 2 {
+			continue
+		}
+		mean, sq := 0.0, 0.0
+		for _, x := range v {
+			mean += x / float64(len(v))
+		}
+		for _, x := range v {
+			sq += (x - mean) * (x - mean) / float64(len(v))
+		}
+		total += sq
+	}
+	return math.Sqrt(total)
 }

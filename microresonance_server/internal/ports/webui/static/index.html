@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Microresonance</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="brand">micro<b>resonance</b></div>
+  <div id="chips" class="chips"></div>
+  <div class="spacer"></div>
+  <button id="rec" class="btn">● Запись</button>
+  <button id="stop" class="btn danger">СТОП</button>
+</header>
+<div id="offline" class="banner" hidden>Нет связи с сервером</div>
+<main>
+  <aside class="card">
+    <nav id="modes" class="seg"></nav>
+    <p id="hint" class="hint"></p>
+    <div id="controls"></div>
+  </aside>
+  <section class="content">
+    <div id="sensors" class="sensors"></div>
+    <div class="card">
+      <div class="head"><h2 id="chartTitle">Спектр</h2><span id="legend" class="legend"></span></div>
+      <canvas id="chart" height="260"></canvas>
+    </div>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
