@@ -4,21 +4,23 @@ Go-based real-time acquisition, **802.11 TSF-coherent I/Q lock-in demodulation**
 
 ## Core Capabilities
 
-- **Primary Function — Telemetry & Dump Recording:**
-  - Receives packed 1460-byte `RawSyncPacket` (`0x4D58`) UDP/TCP frames from `microresonance_receiver` (`ADXL355` 4 kHz + `LSM6DSOX` IMU + `sEMG` + hardware TSF timestamps).
-  - While the `REC` toggle in the tab bar is on (off by default; `-record` starts with it on), streams per-frame multi-modal lock-in + IMU + sEMG telemetry to `data/physio/physio_raw_YYYYMMDD_HHMMSS_s<sensor_id>.jsonl` (one file per sensor; the exact format analyzed by [`../scripts/analyze_session.py`](../scripts/analyze_session.py) and [`../scripts/verify_paper_claims.py`](../scripts/verify_paper_claims.py)).
-  - Supports on-demand raw session dump toggling (`REC DUMP` button + custom session name on the `FFT` screen).
-- **Coherent 3-Axis Lock-In Demodulation:** Real-time quadrature (`I/Q`) demodulation against the 802.11 Wi-Fi TSF clock (`internal/domain/signal/demod.go`).
-- **HTTP Config & TSF Sync API (`:8080`):** Serves emitter/receiver protocol configuration and measures `X-Device-TSF` clock offsets.
-- **Web interface** (default): see below.
-- **5 Signal-Processing screens of the old Ebiten window (`-ui=gpu`):**
-  - **`LOCK-IN`** — 3-axis lock-in magnitudes, unwrapped phases, differential phases (`Δφ_XY`, `Δφ_YZ`, `Δφ_XZ`), and per-axis FFT waterfalls.
-  - **`FFT`** — Raw X/Y/Z oscillograms, FFT spectra, waterfalls, and raw session dump recorder.
-  - **`DYN`** — Real-time phase/magnitude/gyro/sEMG history and polar/Lissajous orbits (`Z` key tares phase).
-  - **`RAW`** — Causal time-domain IIR bandpass filterbank waveforms.
-  - **`XCORR`** — Cross-correlation across sensors/axes.
-  - **`CLASS`** — Foot-gesture classifier with two analog triggers per sensor (`LIFT` toes up, `PRESS` into the floor). `CALIBRATE` prompts `RELAX`/`LIFT`/`RELAX`/`PRESS` for 3 cycles; each calibrated pose adds islands in 3-axis I/Q space. The self-check figure is leave-one-cycle-out accuracy on the calibration run. Calibration is saved to `data/classifier.json`. Columns: sensor 3 = left leg, sensor 4 = right leg.
-  - Right panel: **`EMITTER`** (carrier tones, levels, waveform) and **`RECEIVER`** (demodulation link, probing presets, TSF sync diagnostics).
+- **Ingest:** packed 1460-byte `RawSyncPacket` (`0x4D58`) UDP/TCP frames from `microresonance_receiver`
+  (`ADXL355` 4 kHz + `LSM6DSOX` + `sEMG` + TSF timestamps).
+- **Coherent 3-axis lock-in** against the Wi-Fi TSF clock.
+- **HTTP config & TSF sync API (`:8080`)** for the emitter and receivers.
+- **Web interface** on the same port: see below.
+- **Recording:** the raw dump switch (every packet, lossless). `-record` additionally streams the
+  per-frame JSONL used by [`../scripts/analyze_session.py`](../scripts/analyze_session.py) to
+  `data/physio/`.
+
+## Pedal classifier
+
+Two analog triggers per sensor, `LIFT` (toes up) and `PRESS` (into the floor), on a single tone.
+`Calibrate` prompts relax / lift / relax / press for 3 cycles; each calibrated pose adds islands in
+3-axis I/Q space, and `Stop calibration` keeps the previous ones. The self-check figure is
+leave-one-cycle-out accuracy on the calibration run and can be optimistic (fixed prompt order).
+Saved to `data/classifier.json`. Sensor 3 is the left leg, sensor 4 the right
+(`LEFT_LEG` / `RIGHT_LEG` in `internal/ports/webui/static/app.js`).
 
 > **Note:** Earlier unfinished/experimental prototypes (glyph discovery, alphabet clustering, ML trainer, semantic meaning/bindings, VR WebSocket, multi-sensor tomography) are intentionally excluded from `main` and archived on the `wip/experimental-server-archive` branch.
 
@@ -53,7 +55,7 @@ are forced to zero without a signal.
 
 ## Signal screens
 
-Ported from the old window, one column per sensor: **Signal** (oscillogram, spectrum and a
+One column per sensor: **Signal** (oscillogram, spectrum and a
 waterfall per axis), **Dynamics** (30 s of the reference tone: amplitude, phase, axis phase
 differences, gyro, sEMG, orbits; `Z` zeroes the phase), **Bands** (the causal IIR filterbank)
 and **Correlation** (between sensors, on a common TSF time grid). The top of **Bands** is half of
@@ -88,7 +90,7 @@ While the raw dump runs, events also go to `data/motion/*.jsonl` with the same T
 
 ## Build & Run
 
-Requires Go 1.22+ (and standard X11/OpenGL dev headers on Linux for Ebiten GPU mode, for the optional `-ui=gpu` window).
+Requires Go 1.22+.
 
 ```bash
 cd microresonance_server
@@ -98,7 +100,6 @@ go build -o receiverd ./cmd/receiverd
 # web interface on http://localhost:8080/ (opens a browser; -open=false to skip)
 ./receiverd
 
-# old GPU window or terminal TUI
-./receiverd -ui=gpu
+# terminal TUI instead of the web interface
 ./receiverd -ui=tui
 ```

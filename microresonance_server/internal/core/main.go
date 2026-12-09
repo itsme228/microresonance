@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"time"
 
-	"server/internal/app/gui"
 	"server/internal/app/logging"
 	"server/internal/app/tui"
 	"server/internal/domain/ingest"
@@ -32,7 +31,7 @@ var (
 	sensorMap    = flag.String("sensorMap", "", "Override sensor_id by source IP: ip=id,ip=id (UDP)")
 	record       = flag.Bool("record", false, "Start with telemetry JSONL recording enabled")
 	proto        = flag.String("proto", "udp", "Protocol: tcp or udp")
-	uiKind       = flag.String("ui", "web", "Interface: web (browser, default), gpu (old ebiten window), tui")
+	uiKind       = flag.String("ui", "web", "Interface: web (browser, default) or tui")
 	openBrowser  = flag.Bool("open", true, "Open the web interface in a browser")
 	timeWindow   = flag.Duration("time", 500*time.Millisecond, "Time window")
 	adxlRate     = flag.Int("adxlRate", 4000, "ADXL sample rate (Hz)")
@@ -126,13 +125,13 @@ func Main() {
 	switch *uiKind {
 	case "web":
 		serveWeb()
-	case "gpu":
-		gui.Run(bufs, configStore)
-	default:
+	case "tui":
 		app := tui.NewApp(bufs, ingestCfgFn, *refresh, plotW, plotH, timeWindow, logLines)
 		if err := app.Run(); err != nil {
 			fmt.Fprintf(os.Stderr, "TUI error: %v\n", err)
 			os.Exit(1)
 		}
+	default:
+		log.Fatalf("-ui: unknown interface %q (web or tui)", *uiKind)
 	}
 }

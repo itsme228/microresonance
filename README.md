@@ -14,6 +14,7 @@ By injecting a phase-continuous **500 Hz mechanical carrier** at the lumbar wais
 - **Full 4-Page IEEE Preprint:** [`paper/microresonance_preprint_draft.pdf`](paper/microresonance_preprint_draft.pdf) ([LaTeX source](paper/microresonance_preprint_draft.tex))
 - **Zenodo Archival Release (DOI):** [10.5281/zenodo.24533996](https://doi.org/10.5281/zenodo.24533996)
 - **International Patent Publication:** [WO/2026/229867 (PCT/IB2026/054169)](https://patentscope.wipo.int/search/en/detail.jsf?docId=WO2026229867) (priority Apr–May 2025, published Nov 5, 2026)
+- **Current state (December 2026):** two exciters, receivers on both legs, a browser interface, foot pedals — [section 3](#current-state-december-2026); bench and on-body notes in [`EXPERIMENTS.md`](EXPERIMENTS.md) (Russian)
 
 ---
 
@@ -91,7 +92,23 @@ All four publication figures are reproducible directly from `physio_raw_20260514
 
 ## 3. Hardware & Embedded System Architecture
 
-The hardware consists of two wireless **ESP32-S3** nodes synchronized over standard 2.4 GHz Wi-Fi without any interconnecting cable between emitter and detector.
+### Current state (December 2026)
+
+The work after the preprint aims at a wireless foot-pedal input: a belt with two exciters and one
+receiver on each shin (sensor 3 left, sensor 4 right).
+
+- **Drive:** single tone, up to 8 mixed tones, beats, AM sine, a frequency per exciter (MIMO),
+  aiming by level and phase, and sweeps with passes from 100 ms.
+- **Interface:** a web page served by the Go server, also usable from a phone: lock state per
+  sensor, spectra, dynamics, motion screen, pedal calibration, lossless raw dump.
+- **First on-body run with two exciters** (266.7 Hz, one person, one session): the received
+  amplitude rose from 4–6 mg at rest to 15–35 mg when a foot was lifted, followed slow lifts
+  proportionally, and returned to the rest level afterwards.
+- **Not established:** telling lift from press reliably, whether a sweep or AM carries more than
+  a single tone, behaviour across days, strap positions and people. Calibration prompts come in
+  a fixed order, so the calibration self-check can overstate accuracy (see `EXPERIMENTS.md`, §11).
+
+The hardware consists of wireless **ESP32-S3** nodes — one emitter and one or more receivers — synchronized over standard 2.4 GHz Wi-Fi without any cable between emitter and detectors. The photos show the first single-exciter prototype.
 
 | Active Acoustic Emitter Belt (`microresonance_transceiver`) | Coherent Multi-Modal Receiver Strap (`microresonance_receiver`) |
 | :---: | :---: |
@@ -101,14 +118,14 @@ The hardware consists of two wireless **ESP32-S3** nodes synchronized over stand
 
 | Node | Component | Model / Notes |
 | :--- | :--- | :--- |
-| **Emitter Belt** (`microresonance_transceiver`) | **MCU** | **ESP32-S3** (N16R8, APLL enabled) |
+| **Emitter Belt** (`microresonance_transceiver`) | **MCU** | **ESP32-S3** (N16R8) |
 | | **DAC** | **PCM5102A** 32-bit I2S audio DAC (`BCK`/`LRCK`/`DIN` + external `MCLK` on `GPIO 15`; legacy `AD9833` DDS driver also remains in code) |
 | | **Audio Amplifier** | **ZK-502C** Class-D stereo amplifier |
-| | **Vibration Exciter** | **Dayton Audio DAEX32EP-4** (4 Ω, 40 W) — *much smaller exciters can also be used; the DAEX32EP-4 is oversized for low-amplitude 500 Hz probing* |
+| | **Vibration Exciters** | two (stereo), **Dayton Audio DAEX32EP-4** (4 Ω, 40 W) — *much smaller exciters can also be used; the DAEX32EP-4 is oversized for low-amplitude 500 Hz probing* |
 | | **UI (optional)** | **SSD1315** OLED display + 4 tactile buttons (`K1`–`K4`) |
 | **Receiver Strap** (`microresonance_receiver`) | **MCU** | **ESP32-S3** (FH4R2) |
-| | **Primary Acoustic Sensor** | **ADXL355** 3-axis 20-bit low-noise MEMS accelerometer (`4000 Hz` ODR via SPI + `DRDY` ISR) |
-| | **Reference IMU** | **LSM6DSOX** 6-axis IMU (`400 kHz` I2C + hardware 24-bit timestamp) |
+| | **Primary Acoustic Sensor** | **ADXL355** 3-axis 20-bit low-noise MEMS accelerometer (`4000 Hz` ODR via SPI, FIFO + `DRDY` ISR) |
+| | **Reference IMU** | **LSM6DSOX** 6-axis IMU (`400 kHz` I2C + hardware 24-bit timestamp, embedded pedometer) |
 | | **Reference sEMG** | Commodity 3-contact inline gold-plated dry analog sEMG module (AliExpress, read via ESP32-S3 ADC on `GPIO 1`) |
 | **Experimental / Inactive** | **Piezo Film + ADS8681** | Driver ([`ads8681.h`](microresonance_receiver/include/ads8681.h)) is present in firmware from earlier tests; piezo-film experiments have not yielded useful results compared to the ADXL355. |
 
@@ -118,10 +135,10 @@ Achieving sub-degree acoustic phase lock across independent wireless microcontro
 
 #### 1. Zero-Drift Wireless Coherency via 802.11 TSF Absolute-Phase NCO
 Free-running crystal oscillators on separate MCUs drift by $10\text{–}20\text{ ppm}$ ($1800^\circ/\text{s}$ phase walk at $500\text{ Hz}$), destroying lock-in coherence within milliseconds.
-- **Emitter ([`microresonance_transceiver/src/main.cpp`](microresonance_transceiver/src/main.cpp)):** Queries the hardware 802.11 Wi-Fi Beacon **Timing Synchronization Function (`esp_wifi_get_tsf_time`)** before each I2S DMA buffer and computes the exact analytical carrier phase for every sample $i$ at $44.1\text{ kHz}$:
-  $$\phi_i = 2\pi \cdot \left( \left( t_{\text{TSF}} \cdot 10^{-6} + \frac{i}{f_s} \right) f_{\text{carrier}} \bmod 1.0 \right)$$
-- Driven through a 4-wire **PCM5102A I2S DAC** using the ESP32-S3 **APLL** (`use_apll = true`) and external Master Clock (`MCLK` on `GPIO 15`).
-- **Receiver ([`microresonance_receiver/src/dsp_task.cpp`](microresonance_receiver/src/dsp_task.cpp)):** Captures the rising edge of the **ADXL355** hardware `DRDY` pin (`GPIO 13`) in an IRAM ISR (`drdy_isr`), measures the exact ISR-to-SPI readout lag `drdyAgeUs`, and back-dates the Wi-Fi TSF timestamp (`tsf = tsfAfter - drdyAgeUs`).
+- **Emitter ([`microresonance_transceiver/src/audio_engine.cpp`](microresonance_transceiver/src/audio_engine.cpp)):** drives the **PCM5102A** at $48\text{ kHz}$ (external `MCLK` on `GPIO 15`). A slow delay-locked loop relates the sample clock to the Wi-Fi **Timing Synchronization Function (TSF)**, and every $5\text{ ms}$ DMA buffer is filled for the exact moment it will be played, so each tone satisfies
+  $$\phi(t) = 2\pi \cdot \left( t_{\text{TSF}} \cdot f \bmod 1.0 \right)$$
+  without phase steps at buffer boundaries. Sweeps are defined in the same time base, so a receiver can rebuild the reference.
+- **Receiver ([`microresonance_receiver/src/dsp_task.cpp`](microresonance_receiver/src/dsp_task.cpp)):** drains the **ADXL355** FIFO, so a late task loses no samples, and timestamps them with a sample clock fitted to the `DRDY` interrupts (`GPIO 13`) in TSF time.
 
 #### 2. Asymmetric Dual-Core FreeRTOS Isolation (Eliminating 3.3V ADC Rail Cross-Talk)
 At $20\text{-bit}$ resolution ($\sim 3.9\,\mu g/\text{LSB}$), the **ADXL355** accelerometer is sensitive enough that calling `analogRead()` on the ESP32-S3 SAR ADC for sEMG measurement induces transient current spikes on the shared $3.3\text{ V}$ supply rail, appearing as synthetic vibration noise.
@@ -139,35 +156,55 @@ Standard Wi-Fi MAC layers buffer outbound packets into A-MPDU aggregates (up to 
 
 ```text
 microresonance/
-├── microresonance_transceiver/       # ESP32-S3 Active Acoustic Emitter Firmware (PlatformIO)
-│   ├── include/                      # Pinout config, TSF clock helper, AD9833 & UI state headers
-│   ├── src/                          # TSF-locked NCO audio engine (I2S PCM5102A), OLED UI, HTTP sync
-│   └── platformio.ini                # Build config for ESP32-S3-CAM (N16R8)
-├── microresonance_receiver/          # ESP32-S3 Coherent Multi-Modal Receiver Firmware (PlatformIO)
-│   ├── include/                      # RawSyncPacket (0x4D58) wire format, DSP task & ADS8681 headers
-│   ├── src/                          # Dual-core ADXL355 SPI + LSM6DSOX I2C + sEMG capture & UDP streamer
-│   └── platformio.ini                # Build config for ESP32-S3 (FH4R2)
-├── microresonance_server/            # Go Real-Time Telemetry Server, TSF Lock-In DSP & Dump Recorder
-│   ├── cmd/receiverd/                # Main daemon entrypoint (UDP/TCP ingest, HTTP TSF API, Ebiten/TUI)
-│   ├── internal/domain/              # RawSyncPacket decoder, TSF I/Q demodulator, JSONL physio/raw dumper
-│   ├── internal/app/gui/             # Real-time dashboard (LOCK-IN, FFT, DYN, RAW, XCORR)
-│   └── README.md                     # Server build, flags & dump recording guide
-├── paper/                            # 4-Page IEEE Preprint (LaTeX, 300-DPI Figures, PDF & Build Script)
-│   ├── microresonance_preprint_draft.pdf  # Compiled 4-page IEEE preprint
-│   ├── microresonance_preprint_draft.tex  # Full LaTeX source
-│   ├── build_pdf.sh                  # Reproducible single-command PDF build script (Tectonic)
-│   └── figures/                      # Publication figures (300 DPI)
-├── scripts/                          # Python Signal Interpretation, Verification & Figure Suite
-│   ├── analyze_session.py            # Reproduces the 7-panel plot & regime metrics from raw JSONL
-│   ├── verify_paper_claims.py        # Independent 28/28 numerical audit of all paper claims vs. raw JSONL
-│   ├── generate_paper_figures.py     # Reproduces all 4 publication-grade 300-DPI figures
-│   └── lockin_dsp_reference.py       # Reference RawSyncPacket parser & TSF-coherent I/Q demodulator
-├── physio_raw_20260514_175320.jsonl  # Raw multi-modal experimental dataset (5,136 frames, 153.7s)
-├── 1778779569118.png                 # Generated 7-panel visualization from Session 175320
-├── IMG20260514213337.jpg             # Hardware photo: Emitter belt assembly
-├── IMG20260514213901.jpg             # Hardware photo: Receiver / detector strap
+├── microresonance_transceiver/       # Emitter firmware (ESP32-S3, PlatformIO): TSF-locked stereo audio engine
+├── microresonance_receiver/          # Receiver firmware (ESP32-S3): ADXL355 + LSM6DSOX + sEMG over UDP
+├── microresonance_server/            # Go server: ingest, lock-in, web interface, raw dump
+│   ├── cmd/receiverd/                # Entrypoint
+│   ├── internal/domain/              # Packet decoder, demodulation, lock state, motion, classifier, dump
+│   ├── internal/ports/               # UDP/TCP ingest, HTTP config API, web interface
+│   └── README.md                     # Interface and flags
+├── scripts/
+│   ├── analyze_session.py            # 7-panel plot & regime metrics from the reference JSONL
+│   ├── verify_paper_claims.py        # Numerical audit of the paper claims vs. raw JSONL
+│   ├── generate_paper_figures.py     # The 4 publication figures
+│   ├── lockin_dsp_reference.py       # Reference packet parser & I/Q demodulator
+│   ├── read_dump.py                  # Reader for .mrdump raw dumps
+│   ├── compare_modes.py              # How well each drive mode separates rest / lift / press
+│   └── ota_flash.sh                  # Firmware update over Wi-Fi
+├── paper/                            # 4-page IEEE preprint (LaTeX, figures, PDF)
+├── EXPERIMENTS.md                    # Experiment log (Russian)
+├── physio_raw_20260514_175320.jsonl  # Reference dataset (5,136 frames, 153.7 s)
 └── requirements.txt                  # Python dependencies (numpy, matplotlib)
 ```
+
+### Build & Run
+
+1. Create `include/secrets.h` (git-ignored) in both firmware projects:
+
+   ```c
+   #pragma once
+   #define WIFI_SSID    "your network"
+   #define WIFI_PASS    "your password"
+   #define OTA_PASSWORD "password for updates over Wi-Fi"
+   ```
+
+2. The server address is compiled in: change `HTTP_SERVER_HOST` in
+   `microresonance_transceiver/include/config.h`, and the address in
+   `microresonance_receiver/src/main.cpp` and `dsp_task.cpp`. Then build:
+
+   ```bash
+   cd microresonance_transceiver && pio run -e esp32-s3-cam
+   cd ../microresonance_receiver && pio run -e rx3 -e rx4   # one image per board
+   ```
+
+3. Flash over USB the first time; later over Wi-Fi with
+   `scripts/ota_flash.sh <board-ip> <firmware.bin>`.
+
+4. Start the server and open `http://<server>:8080/`:
+
+   ```bash
+   cd microresonance_server && go build -o receiverd ./cmd/receiverd && ./receiverd
+   ```
 
 ### Reproduce the Session Analysis & Plots
 
@@ -225,7 +262,7 @@ Key Comparative Findings (Seated vs. Standing Orthostatic Load):
 - **Current Validation Scope:** The dataset included here represents an $N=1$ proof-of-principle demonstrating coherent phase hard-lock and orthostatic noise immunity under controlled seated-to-standing transitions.
 - **Waveguide Geometry Calibration:** Macroscopic changes in joint angle alter the physical path length between exciter and receiver, shifting the absolute baseline phase to a new attractor (as seen at `68 s` and `138 s`). While inter-axis differential phase ($\Delta\phi_{XY}, \Delta\phi_{YZ}$) and IMU fusion cleanly segment these posture transitions, automated baseline re-zeroing across continuous dynamic motion is an active focus.
 - **Next Engineering Milestones:**
-  1. **Dual-Frequency MIMO Differential Probing (`f1` / `f2`):** Using beat-phase dispersion ($\Delta\phi_{\text{beat}}$) between two simultaneous carriers (e.g., `311 Hz` and `500 Hz`) to cancel geometric path-length changes without relying on IMU gating.
+  1. **Dual-Frequency MIMO Differential Probing (`f1` / `f2`):** both exciters can already be driven separately, but the pedal classifier still uses the first tone only. Next: use both, e.g. beat-phase dispersion ($\Delta\phi_{\text{beat}}$) between two simultaneous carriers (e.g., `311 Hz` and `500 Hz`) to cancel geometric path-length changes without relying on IMU gating.
   2. **Multi-Subject & Multi-DoF Gesture Alphabet:** Expanding state-space clustering in $(\phi, \text{Mag}, \Delta\phi_{XY})$ space to classify fine finger and wrist isometric intents through clothing.
   3. **Single-Strap Wearable Integration:** Miniaturizing the exciter and ADXL355 detector into a unified dry elastomer band for exoskeleton, prosthetics, and AR/VR human-computer interaction.
 
