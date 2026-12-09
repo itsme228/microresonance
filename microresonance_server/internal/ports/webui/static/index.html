@@ -9,7 +9,7 @@
 <body>
 <header>
   <div class="brand">micro<b>resonance</b></div>
-  <nav id="tabs" class="seg tabs"><button data-tab="sound" class="on">Звук</button><button data-tab="motion">Движение</button></nav>
+  <nav id="tabs" class="seg tabs"><button data-tab="sound" class="on">Звук</button><button data-tab="scope">Сигнал</button><button data-tab="dyn">Динамика</button><button data-tab="bands">Полосы</button><button data-tab="xcorr">Корреляция</button><button data-tab="motion">Движение</button></nav>
   <div id="chips" class="chips"></div>
   <div class="spacer"></div>
   <button id="rec" class="btn">● Запись</button>
@@ -30,6 +30,10 @@
     </div>
   </section>
 </main>
+<div id="scope" class="view" hidden></div>
+<div id="dyn" class="view" hidden></div>
+<div id="bands" class="view" hidden></div>
+<div id="xcorr" class="view single" hidden></div>
 <div id="motion" class="motion" hidden>
   <div class="card">
     <div class="head"><h2>Голени</h2><span class="muted">только наклон: компаса нет, бедро без датчика не видно</span></div>
@@ -49,6 +53,7 @@
   </div>
 </div>
 <script src="app.js"></script>
+<script src="views.js"></script>
 <script src="motion.js"></script>
 </body>
 </html>

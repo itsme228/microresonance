@@ -32,22 +32,22 @@ func fft(a []complex128) {
 
 // Spectrum — амплитудный спектр (g, по трём осям) последних ~1 с до maxHz.
 func (a *Analyzer) Spectrum(id uint8, maxHz float64) (binHz float64, amp []float64) {
-	a.mu.Lock()
-	s := a.sensors[id]
-	if s == nil || len(s.raw[0]) < rawLen {
-		a.mu.Unlock()
-		return 0, []float64{}
+	binHz, axes := a.SpectrumAxes(id, maxHz)
+	amp = make([]float64, len(axes[0]))
+	for i := range amp {
+		amp[i] = math.Sqrt(axes[0][i]*axes[0][i] + axes[1][i]*axes[1][i] + axes[2][i]*axes[2][i])
 	}
-	var raw [3][]float64
-	for ax := range raw {
-		raw[ax] = append([]float64(nil), s.raw[ax]...)
-	}
-	rate := s.rate
-	a.mu.Unlock()
+	return binHz, amp
+}
 
+// SpectrumAxes — то же по каждой оси отдельно.
+func (a *Analyzer) SpectrumAxes(id uint8, maxHz float64) (binHz float64, amp [3][]float64) {
+	raw, rate, _ := a.Raw(id, rawLen)
+	if len(raw[0]) < rawLen {
+		return 0, [3][]float64{{}, {}, {}}
+	}
 	binHz = rate / rawLen
 	bins := min(int(maxHz/binHz)+1, rawLen/2)
-	pow := make([]float64, bins)
 	buf := make([]complex128, rawLen)
 	for ax := range raw {
 		m := 0.0
@@ -59,13 +59,10 @@ func (a *Analyzer) Spectrum(id uint8, maxHz float64) (binHz float64, amp []float
 			buf[i] = complex((v-m)*w, 0)
 		}
 		fft(buf)
-		for i := range pow {
-			g := cmplx.Abs(buf[i]) * 4 / rawLen
-			pow[i] += g * g
+		amp[ax] = make([]float64, bins)
+		for i := range amp[ax] {
+			amp[ax][i] = cmplx.Abs(buf[i]) * 4 / rawLen
 		}
 	}
-	for i := range pow {
-		pow[i] = math.Sqrt(pow[i])
-	}
-	return binHz, pow
+	return binHz, amp
 }

@@ -72,3 +72,10 @@ canvas { width: 100%; display: block; }
 .state { font-size: 30px; font-weight: 700; margin: 6px 0; }
 .poses { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
 .poses .btn.on { background: var(--cta); color: var(--cta-label); }
+.view { display: grid; grid-template-columns: repeat(auto-fit, minmax(440px, 1fr)); gap: 12px; padding: 12px; align-items: start; }
+.view.single { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 900px) { .view { grid-template-columns: minmax(0, 1fr); } }
+.plot { margin-top: 10px; }
+.plot > span { display: flex; justify-content: space-between; font-size: 12px; color: var(--soft); margin-bottom: 2px; }
+.plot canvas { background: var(--input); border-radius: 6px; }
+.orbits { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 10px; }

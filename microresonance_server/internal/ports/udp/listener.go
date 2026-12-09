@@ -252,6 +252,7 @@ func (l *Listener) Listen() error {
 				signal.Triggers.Push(res.SensorID, iq, cfg.DemodFreqHz, now)
 				motion.Default.Push(res.SensorID, res.LsmAccelX, res.LsmAccelY, res.LsmAccelZ, res.LsmGyroX, res.LsmGyroY, res.LsmGyroZ, res.TsfUs, now)
 				probe.Default.Push(res.SensorID, res.RawX, res.RawY, res.RawZ, res.TsfUs, spread(res.LsmGyroX, res.LsmGyroY, res.LsmGyroZ), now)
+				probe.Default.PushEMG(res.SensorID, res.Emg)
 
 				prev := rawFlowBySensor[res.SensorID]
 				if prev.summaryAt.IsZero() {

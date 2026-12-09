@@ -28,6 +28,7 @@ const ui = {
 };
 Object.assign(ui, JSON.parse(localStorage.getItem('mr-ui') || '{}'));
 
+let tab = 'sound';
 let adopted = false, live = null, stopped = false, spectra = {}, sendTimer = null, controlsKey = '';
 
 async function post(url, body) {

@@ -15,12 +15,14 @@ import (
 )
 
 const (
-	ringLen     = 134  // ~4 с окон по 30 мс
-	integrate   = 33   // ~1 с когерентного накопления
-	noiseOffset = 23.0 // Гц: где оцениваем шум рядом с тоном
-	rawLen      = 4096 // отсчётов для спектра
-	ClipLevel   = 1.95 // g, диапазон датчика ±2 g
-	SweepStep   = 10.0 // Гц
+	ringLen     = 134        // ~4 с окон по 30 мс
+	integrate   = 33         // ~1 с когерентного накопления
+	noiseOffset = 23.0       // Гц: где оцениваем шум рядом с тоном
+	rawLen      = 4096       // отсчётов для спектра
+	rawKeep     = 4 * rawLen // ~4 с сырого сигнала для полос
+	histLen     = 1000       // ~30 с истории опорного тона
+	ClipLevel   = 1.95       // g, диапазон датчика ±2 g
+	SweepStep   = 10.0       // Гц
 )
 
 // Drive — что сейчас излучается.
@@ -65,7 +67,10 @@ type sensorState struct {
 	rate    float64
 	ring    []window
 	raw     [3][]float64
+	rawEnd  float64 // TSF (с) сразу после последнего отсчёта raw
 	lost    []time.Time
+	hist    []HistPoint
+	emg     float64
 
 	sweepAcc []Vec
 	sweepN   []int
@@ -152,7 +157,7 @@ func (a *Analyzer) Push(id uint8, x, y, z []float64, tsfUs uint64, gyro float64,
 		if k := driveKey(d); k != a.key {
 			a.key, a.drive = k, d
 			for _, s := range a.sensors {
-				s.ring, s.sweepAcc, s.sweepN = nil, nil, nil
+				s.ring, s.hist, s.sweepAcc, s.sweepN = nil, nil, nil, nil
 			}
 		}
 	}
@@ -196,12 +201,13 @@ func (a *Analyzer) Push(id uint8, x, y, z []float64, tsfUs uint64, gyro float64,
 			v[ax][k] = val - m
 		}
 		s.raw[ax] = append(s.raw[ax], src...)
-		if over := len(s.raw[ax]) - rawLen; over > 0 {
+		if over := len(s.raw[ax]) - rawKeep; over > 0 {
 			s.raw[ax] = s.raw[ax][over:]
 		}
 	}
 
 	t0, dt := float64(tsfUs)*1e-6, 1/s.rate
+	s.rawEnd = t0 + float64(n)*dt
 	if a.drive.Chirp {
 		a.sweep(s, &v, t0, dt)
 	} else {
@@ -209,6 +215,14 @@ func (a *Analyzer) Push(id uint8, x, y, z []float64, tsfUs uint64, gyro float64,
 			w.z = append(w.z, lockin(&v, t0, dt, f))
 			w.noise = append(w.noise, lockin(&v, t0, dt, noiseFreq(f, a.drive.Tones)))
 		}
+	}
+	h := HistPoint{Gyro: gyro, EMG: s.emg}
+	if len(w.z) > 0 {
+		h.Z = w.z[0]
+	}
+	s.hist = append(s.hist, h)
+	if len(s.hist) > histLen {
+		s.hist = s.hist[len(s.hist)-histLen:]
 	}
 	s.ring = append(s.ring, w)
 	if len(s.ring) > ringLen {

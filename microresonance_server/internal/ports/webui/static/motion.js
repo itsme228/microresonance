@@ -1,16 +1,16 @@
 'use strict';
 // Экран «Движение»: только LSM (наклон, события, позы); к звуку отношения не имеет.
 const KIND = {move: 'движение', jolt: 'толчок', rhythm: 'повторы', pose: 'смена позы', walk: 'ходьба'};
-let tab = 'sound';
 
 function showTab(name) {
   tab = name;
-  $('#sound').hidden = name !== 'sound';
-  $('#motion').hidden = name !== 'motion';
-  [...$('#tabs').children].forEach(b => b.classList.toggle('on', b.dataset.tab === name));
+  for (const b of $('#tabs').children) {
+    $('#' + b.dataset.tab).hidden = b.dataset.tab !== name;
+    b.classList.toggle('on', b.dataset.tab === name);
+  }
 }
 $('#tabs').onclick = e => e.target.dataset.tab && showTab(e.target.dataset.tab);
-if (location.hash === '#motion') showTab('motion');
+if ($('#tabs [data-tab="' + location.hash.slice(1) + '"]')) showTab(location.hash.slice(1));
 $('#mcal').onclick = () => post('/api/motion', {action: 'calibrate'});
 
 function motionCard(s) {

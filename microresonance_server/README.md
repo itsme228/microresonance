@@ -42,6 +42,14 @@ measures the result. It steers only to places where a sensor is. It cannot focus
 arbitrary point inside the body, and phase has little effect when one path is much weaker
 than the other.
 
+## Signal screens
+
+Ported from the old window, one column per sensor: **Signal** (oscillogram, spectrum and a
+waterfall per axis), **Dynamics** (30 s of the reference tone: amplitude, phase, axis phase
+differences, gyro, sEMG, orbits; `Z` zeroes the phase), **Bands** (the causal IIR filterbank)
+and **Correlation** (between sensors, on a common TSF time grid). Not ported: the old window's
+binary raw-dump button.
+
 ## Motion screen
 
 Uses only the LSM6DSOX (accelerometer and gyroscope), separately from the vibration signal.
