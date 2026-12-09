@@ -140,7 +140,25 @@ static void applyFromRoot(TxState& state, ProtocolRuntime& proto, JsonObject roo
         if (p.containsKey("windowMs")) proto.windowMs = p["windowMs"].as<int>();
         if (p.containsKey("repeats")) proto.repeats = p["repeats"].as<int>();
         if (p.containsKey("rampMs")) proto.rampMs = p["rampMs"].as<int>();
-        if (p.containsKey("frequency")) proto.frequency = (float)p["frequency"].as<double>();
+        if (p.containsKey("frequency")) proto.frequency = p["frequency"].as<double>();
+        if (p.containsKey("tones") && p["tones"].is<JsonArray>()) {
+            uint8_t n = 0;
+            for (JsonObject t : p["tones"].as<JsonArray>()) {
+                if (n >= MAX_TONES) break;
+                double f = t["freq"] | 0.0;
+                if (f < FREQ_MIN_HZ || f > FREQ_MAX_HZ) continue;
+                proto.tones[n].freq  = f;
+                proto.tones[n].gainL = (t["leftEnabled"] | true) ? constrain((t["leftLevel"] | 0.0f) / 100.0f, 0.0f, 1.0f) : 0.0f;
+                proto.tones[n].gainR = (t["rightEnabled"] | true) ? constrain((t["rightLevel"] | 0.0f) / 100.0f, 0.0f, 1.0f) : 0.0f;
+                n++;
+            }
+            proto.toneCount = n;
+        } else {
+            proto.toneCount = 0;
+        }
+        proto.chirpF0 = p["chirpF0"] | 0.0;
+        proto.chirpF1 = p["chirpF1"] | 0.0;
+        proto.chirpMs = p["chirpMs"] | 0u;
         if (p.containsKey("freqStep")) proto.freqStep = (float)p["freqStep"].as<double>();
         if (p.containsKey("phaseOffset")) proto.phaseOffset = p["phaseOffset"].as<int>();
         if (p.containsKey("amFreqHz")) proto.amFreqHz = (float)p["amFreqHz"].as<double>();
@@ -259,7 +277,7 @@ ProtocolRuntime defaultProtocolRuntime() {
 }
 
 void httpConfigApplyJson(TxState& state, ProtocolRuntime& proto, const char* json, size_t len) {
-    StaticJsonDocument<4096> doc;
+    DynamicJsonDocument doc(16384);
     DeserializationError err = deserializeJson(doc, json, len);
     if (err) return;
     applyFromRoot(state, proto, doc.as<JsonObject>());
@@ -307,7 +325,7 @@ bool httpConfigPoll(TxState& state, ProtocolRuntime& proto) {
         return false;
     }
     WiFiClient& stream = http.getStream();
-    static StaticJsonDocument<4096> doc;
+    static DynamicJsonDocument doc(16384);  // 4 KB overflowed with several tones and sensors
     doc.clear();
     DeserializationError err = deserializeJson(doc, stream);
     http.end();

@@ -23,3 +23,7 @@ microresonance_server/receiverd
 microresonance_server/data/
 microresonance_server/certs/
 microresonance_server/config_state.json
+
+# Local credentials
+secrets.h
+secrets.ini

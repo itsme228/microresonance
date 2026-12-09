@@ -26,6 +26,14 @@ struct SensorInfo {
     uint32_t ageMs  = 9999;    // ms since last packet on server
 };
 
+static constexpr uint8_t MAX_TONES = 8;
+
+struct ToneInfo {
+    double freq  = 0.0;
+    float  gainL = 0.0f;  // 0..1, already zero for a disabled side
+    float  gainR = 0.0f;
+};
+
 struct ProtocolRuntime {
     Preset     preset = Preset::Manual;
     ProtoMode  mode = ProtoMode::Stereo;
@@ -45,7 +53,12 @@ struct ProtocolRuntime {
     int        phaseOffset = 180;
     int        pingIntervalMs = 2000;
     int        pingLengthMs = 100;
-    float      frequency = 311.0f;
+    double     frequency = 311.0;
+    ToneInfo   tones[MAX_TONES];
+    uint8_t    toneCount = 0;
+    double     chirpF0 = 0.0;   // optional chirp override, 0 = derive from frequency/freqStep
+    double     chirpF1 = 0.0;
+    uint32_t   chirpMs = 0;
     float      freqStep = 5.0f;
     // AM-sine mode: carrier + slow envelope (0.5-1.0 Hz, depth 60-70%)
     float      amFreqHz = 0.7f;

@@ -51,8 +51,18 @@ constexpr int   PHASE_MIN_DEG = 0;
 constexpr int   PHASE_MAX_DEG = 360;
 
 // --- WiFi / HTTP (configure for your local network) ---
+// Put real credentials into include/secrets.h (git-ignored).
+#if __has_include("secrets.h")
+#include "secrets.h"
+#endif
+#ifndef WIFI_SSID
 #define WIFI_SSID        "YOUR_WIFI_SSID"
 #define WIFI_PASS        "YOUR_WIFI_PASSWORD"
+#endif
+#ifndef OTA_PASSWORD
+#define OTA_PASSWORD     "change-me"
+#endif
+#define SERVER_UDP_PORT  5555
 #define HTTP_SERVER_HOST "192.168.200.10"
 #define HTTP_SERVER_PORT 8080
 #define HTTP_CONFIG_PATH "/api/protocol"
