@@ -5,7 +5,7 @@
 [![Preprint](https://img.shields.io/badge/Preprint-4--Page%20IEEE%20PDF-red)](paper/microresonance_preprint_draft.pdf)
 [![PlatformIO](https://img.shields.io/badge/Firmware-ESP32--S3%20%7C%20PlatformIO-orange)](microresonance_receiver/)
 [![Python](https://img.shields.io/badge/Analysis-Python%203.10%2B-blue)](scripts/)
-[![Data](https://img.shields.io/badge/Raw%20Telemetry-JSONL%20Included-informational)](physio_raw_20260514_175320.jsonl)
+[![Data](https://img.shields.io/badge/Raw%20Telemetry-JSONL%20%2B%20MRDUMP-informational)](physio_raw_20260514_175320.jsonl)
 
 **Microresonance** is an experimental non-invasive neuromuscular interface (`< $100` commodity BOM) that extracts voluntary motor intent and limb posture by probing the **skeletal waveguide (cortical bone) shunt-loaded by tunable viscoelastic muscle-tendon resonators** rather than measuring passive electrical potentials (sEMG).
 
@@ -40,7 +40,8 @@ At $500\text{ Hz}$, shear waves in soft skeletal muscle attenuate within centime
 
 ## 2. Experimental Validation: Session `175320`
 
-All raw multi-modal telemetry from the reference session is committed directly in this repository:
+All raw multi-modal telemetry from the reference session is committed directly in this repository.
+**Dump format changed:** the server now records the binary `.mrdump` format (header `MRDUMP1`, every sensor packet lossless; read it with [`scripts/read_dump.py`](scripts/read_dump.py)). The reference session is still the old JSONL; [`scripts/jsonl_to_mrdump.py`](scripts/jsonl_to_mrdump.py) converts such logs to `.mrdump`, and all analysis scripts read both formats via [`scripts/telemetry.py`](scripts/telemetry.py).
 - **Raw dataset:** [`physio_raw_20260514_175320.jsonl`](physio_raw_20260514_175320.jsonl) (`5,136` frames, `153.74 s` duration, `33.4 Hz` frame rate, `500.0 Hz` carrier).
 - **Reproducible analysis script:** [`scripts/analyze_session.py`](scripts/analyze_session.py)
 
@@ -173,7 +174,7 @@ microresonance/
 │   └── ota_flash.sh                  # Firmware update over Wi-Fi
 ├── paper/                            # 4-page IEEE preprint (LaTeX, figures, PDF)
 ├── EXPERIMENTS.md                    # Experiment log (Russian)
-├── physio_raw_20260514_175320.jsonl  # Reference dataset (5,136 frames, 153.7 s)
+├── physio_raw_20260514_175320.jsonl  # Reference dataset, old JSONL format (5,136 frames, 153.7 s)
 └── requirements.txt                  # Python dependencies (numpy, matplotlib)
 ```
 

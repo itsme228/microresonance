@@ -63,7 +63,10 @@ each sensor's own sample rate, so it differs slightly between boards.
 
 The **raw dump** switch in the header writes every sensor packet unchanged (all ADXL355 axes,
 LSM6DSOX, sEMG), plus the drive and calibration cues, to `data/dumps/*.mrdump`, about 0.35 GB
-per hour with two sensors. Read it with `scripts/read_dump.py`.
+per hour with two sensors. Format: `MRDUMP1` header, then records `[int64 unix_ns][uint8 type][uint32 length][data]`
+(0 = UDP packet, 1 = drive/calibration state JSON, 2 = a ready telemetry frame as JSON). It replaced the old
+`data/physio/*.jsonl` frame logs. Read it with `scripts/read_dump.py`; old jsonl files convert with
+`scripts/jsonl_to_mrdump.py`, and the analysis scripts accept both through `scripts/telemetry.py`.
 
 ## Sweep
 
