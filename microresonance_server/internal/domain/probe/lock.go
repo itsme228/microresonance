@@ -118,11 +118,15 @@ type Vec3 [3]float64
 const (
 	dcSpan    = 12   // окон (~0.36 с)
 	dcAverage = 4    // окон в каждом из сравниваемых краёв: гасит вибрацию излучателя
-	accelStep = 0.03 // g: изменение наклона или ускорение, считающееся движением
+	// g: изменение наклона или ускорение, считающееся движением. У LSM6DSOX порог выше:
+	// он опрашивается реже, и вибрация просачивается ложными низкими частотами (в покое
+	// измерено до 46 mg против 8 mg у ADXL355).
+	accelStep = 0.03
+	lsmStep   = 0.08
 )
 
 // accelMoved сравнивает среднее ускорение в начале и в конце отрезка.
-func accelMoved(dc []Vec3) bool {
+func accelMoved(dc []Vec3, threshold float64) bool {
 	if len(dc) < dcSpan {
 		return false
 	}
@@ -134,5 +138,25 @@ func accelMoved(dc []Vec3) bool {
 		}
 		sum += d * d
 	}
-	return sum > accelStep*accelStep
+	return sum > threshold*threshold
+}
+
+// PushLSMAccel добавляет ускорение второго акселерометра платы (отсчёты одного пакета, g).
+func (a *Analyzer) PushLSMAccel(id uint8, x, y, z []float64) {
+	if len(x) == 0 || len(y) != len(x) || len(z) != len(x) {
+		return
+	}
+	var m Vec3
+	for ax, src := range [][]float64{x, y, z} {
+		for _, v := range src {
+			m[ax] += v / float64(len(src))
+		}
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if s := a.sensors[id]; s != nil {
+		if s.dcLSM = append(s.dcLSM, m); len(s.dcLSM) > dcSpan {
+			s.dcLSM = s.dcLSM[1:]
+		}
+	}
 }
