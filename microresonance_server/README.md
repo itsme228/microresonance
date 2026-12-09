@@ -42,6 +42,16 @@ measures the result. It steers only to places where a sensor is. It cannot focus
 arbitrary point inside the body, and phase has little effect when one path is much weaker
 than the other.
 
+## Motion screen
+
+Uses only the LSM6DSOX (accelerometer and gyroscope), separately from the vibration signal.
+The boards have no magnetometer, so only tilt is shown, not heading; with one sensor per
+shin the thighs are not visible. It marks the start and end of movements (move, jolt,
+repetitions), remembers rest poses (click one to rename it), and shows walking from the
+chip's pedometer. A chip step is counted only if the gyroscope saw the leg swing.
+Calibration is two steps: hold still, then put the feet forward and hold.
+While recording, events go to `data/motion/*.jsonl` with TSF times, matching the physio dumps.
+
 ## Build & Run
 
 Requires Go 1.22+ (and standard X11/OpenGL dev headers on Linux for Ebiten GPU mode, for the optional `-ui=gpu` window).

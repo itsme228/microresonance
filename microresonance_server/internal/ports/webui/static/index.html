@@ -9,13 +9,14 @@
 <body>
 <header>
   <div class="brand">micro<b>resonance</b></div>
+  <nav id="tabs" class="seg tabs"><button data-tab="sound" class="on">Звук</button><button data-tab="motion">Движение</button></nav>
   <div id="chips" class="chips"></div>
   <div class="spacer"></div>
   <button id="rec" class="btn">● Запись</button>
   <button id="stop" class="btn danger">СТОП</button>
 </header>
 <div id="offline" class="banner" hidden>Нет связи с сервером</div>
-<main>
+<main id="sound">
   <aside class="card">
     <nav id="modes" class="seg"></nav>
     <p id="hint" class="hint"></p>
@@ -29,6 +30,25 @@
     </div>
   </section>
 </main>
+<div id="motion" class="motion" hidden>
+  <div class="card">
+    <div class="head"><h2>Голени</h2><span class="muted">только наклон: компаса нет, бедро без датчика не видно</span></div>
+    <div id="mcue" class="cue" hidden></div>
+    <canvas id="skeleton" height="280"></canvas>
+    <button id="mcal" class="btn primary wide">Калибровать ноль и «вперёд» (9 с)</button>
+    <p id="mnote" class="muted"></p>
+  </div>
+  <div id="mcards" class="sensors"></div>
+  <div class="card wide-col">
+    <div class="head"><h2>Активность за 30 с</h2><span class="muted">град/с</span></div>
+    <canvas id="timeline" height="140"></canvas>
+  </div>
+  <div class="card wide-col">
+    <div class="head"><h2>Разметка</h2><span class="muted">при включённой записи пишется в data/motion/</span></div>
+    <table id="events"></table>
+  </div>
+</div>
 <script src="app.js"></script>
+<script src="motion.js"></script>
 </body>
 </html>

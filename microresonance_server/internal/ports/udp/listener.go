@@ -9,6 +9,7 @@ import (
 	"os"
 	"runtime"
 	"server/internal/domain/ingest"
+	"server/internal/domain/motion"
 	"server/internal/domain/probe"
 	"server/internal/domain/signal"
 	"strings"
@@ -188,6 +189,7 @@ func (l *Listener) Listen() error {
 					if line != "" {
 						log.Printf("[FW-UDP:%s] %s", from.String(), line)
 						probe.Default.TxLog(line, now)
+						motion.Default.IMULog(line, now)
 					}
 				}
 				l.Buffers.Mu.Lock()
@@ -248,6 +250,7 @@ func (l *Listener) Listen() error {
 				resonance = metrics
 				iq = signal.LockinIQ(res.RawX, res.RawY, res.RawZ, res.TsfUs, cfg.DemodFreqHz, float64(cfg.AdxlRate))
 				signal.Triggers.Push(res.SensorID, iq, cfg.DemodFreqHz, now)
+				motion.Default.Push(res.SensorID, res.LsmAccelX, res.LsmAccelY, res.LsmAccelZ, res.LsmGyroX, res.LsmGyroY, res.LsmGyroZ, res.TsfUs, now)
 				probe.Default.Push(res.SensorID, res.RawX, res.RawY, res.RawZ, res.TsfUs, spread(res.LsmGyroX, res.LsmGyroY, res.LsmGyroZ), now)
 
 				prev := rawFlowBySensor[res.SensorID]

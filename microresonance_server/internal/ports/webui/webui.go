@@ -5,6 +5,7 @@ import (
 	"embed"
 	"encoding/json"
 	"io/fs"
+	"log"
 	"math"
 	"math/cmplx"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"server/internal/domain/motion"
 	"server/internal/domain/probe"
 	"server/internal/domain/signal"
 	"server/internal/ports/httpapi"
@@ -75,6 +77,13 @@ func Register(mux *http.ServeMux, store *httpapi.ConfigStore) {
 	mux.HandleFunc("POST /api/record", s.post(s.record))
 	mux.HandleFunc("POST /api/classifier", s.post(s.classifier))
 	mux.HandleFunc("POST /api/focus", s.post(s.focusAction))
+
+	motion.Default.Recording = signal.IsPhysioRecording
+	if err := motion.Default.Load("data/motion.json"); err != nil {
+		log.Printf("[motion] %v", err)
+	}
+	mux.HandleFunc("GET /api/motion", s.motion)
+	mux.HandleFunc("POST /api/motion", s.post(s.motionAction))
 }
 
 func writeJSON(w http.ResponseWriter, v any) {
@@ -294,4 +303,36 @@ func polar(v probe.Vec) [3][2]float64 {
 		out[i] = [2]float64{cmplx.Abs(c), cmplx.Phase(c) * 180 / math.Pi}
 	}
 	return out
+}
+
+func (s *server) motion(w http.ResponseWriter, _ *http.Request) {
+	sensors, events := motion.Default.Snapshot(time.Now())
+	if len(events) > 40 {
+		events = events[:40]
+	}
+	writeJSON(w, map[string]any{"sensors": sensors, "events": events})
+}
+
+func (s *server) motionAction(body *json.Decoder) error {
+	var m struct {
+		Action string `json:"action"`
+		Sensor uint8  `json:"sensor"`
+		Pose   int    `json:"pose"`
+		Name   string `json:"name"`
+	}
+	if err := body.Decode(&m); err != nil {
+		return err
+	}
+	switch m.Action {
+	case "calibrate":
+		motion.Default.StartCalibration(time.Now())
+	case "rename":
+		if r := []rune(m.Name); len(r) > 40 {
+			m.Name = string(r[:40])
+		}
+		motion.Default.Rename(m.Sensor, m.Pose, m.Name)
+	case "clear":
+		motion.Default.Clear(m.Sensor)
+	}
+	return nil
 }

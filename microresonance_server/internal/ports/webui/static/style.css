@@ -64,3 +64,11 @@ th { color: var(--muted); font-weight: 400; }
 canvas { width: 100%; display: block; }
 .alarm { background: #823437; border-radius: 8px; padding: 6px 10px; margin-top: 8px; font-size: 12.5px; }
 .muted { color: var(--muted); font-size: 12.5px; }
+.tabs { margin: 0; } .tabs button { padding: 6px 16px; flex: none; }
+.motion { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; padding: 12px; align-items: start; }
+.motion .sensors { grid-template-columns: minmax(0, 1fr); }
+.wide-col { grid-column: 1 / -1; }
+@media (max-width: 900px) { .motion { grid-template-columns: minmax(0, 1fr); } }
+.state { font-size: 30px; font-weight: 700; margin: 6px 0; }
+.poses { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.poses .btn.on { background: var(--cta); color: var(--cta-label); }
