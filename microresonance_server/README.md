@@ -10,7 +10,8 @@ Go-based real-time acquisition, **802.11 TSF-coherent I/Q lock-in demodulation**
   - Supports on-demand raw session dump toggling (`REC DUMP` button + custom session name on the `FFT` screen).
 - **Coherent 3-Axis Lock-In Demodulation:** Real-time quadrature (`I/Q`) demodulation against the 802.11 Wi-Fi TSF clock (`internal/domain/signal/demod.go`).
 - **HTTP Config & TSF Sync API (`:8080`):** Serves emitter/receiver protocol configuration and measures `X-Device-TSF` clock offsets.
-- **5 Signal-Processing GUI Screens (Ebiten):**
+- **Web interface** (default): see below.
+- **5 Signal-Processing screens of the old Ebiten window (`-ui=gpu`):**
   - **`LOCK-IN`** — 3-axis lock-in magnitudes, unwrapped phases, differential phases (`Δφ_XY`, `Δφ_YZ`, `Δφ_XZ`), and per-axis FFT waterfalls.
   - **`FFT`** — Raw X/Y/Z oscillograms, FFT spectra, waterfalls, and raw session dump recorder.
   - **`DYN`** — Real-time phase/magnitude/gyro/sEMG history and polar/Lissajous orbits (`Z` key tares phase).
@@ -21,18 +22,38 @@ Go-based real-time acquisition, **802.11 TSF-coherent I/Q lock-in demodulation**
 
 > **Note:** Earlier unfinished/experimental prototypes (glyph discovery, alphabet clustering, ML trainer, semantic meaning/bindings, VR WebSocket, multi-sensor tomography) are intentionally excluded from `main` and archived on the `wip/experimental-server-archive` branch.
 
+## Web interface
+
+`http://<server>:8080/`, also from a phone in the same network. There is no authentication:
+anyone in that network can change the output, as with `/api/protocol`.
+
+Drive modes: single tone (with right-channel phase), up to 8 mixed tones, beats (left `f`,
+right `f+Δ`), MIMO (a frequency per exciter), aiming, chirp sweep. `STOP` mutes the emitter.
+The levels of one channel are scaled down so that their sum stays below 98 %.
+
+Per sensor: amplitude per axis, phase, phase drift and jitter, signal/noise, headroom to the
+±2 g limit, measured sample rate, lost packets, gyro motion, pedal calibration and triggers.
+Plus emitter clock lock, spectrum and the frequency response of the sweep.
+
+**Aiming** measures the path from each exciter to each sensor, then searches the levels and
+right-channel phase to boost, cancel, or maximise the contrast at a chosen sensor, and
+measures the result. It steers only to places where a sensor is. It cannot focus on an
+arbitrary point inside the body, and phase has little effect when one path is much weaker
+than the other.
+
 ## Build & Run
 
-Requires Go 1.22+ (and standard X11/OpenGL dev headers on Linux for Ebiten GPU mode, or `-gpu=false` for terminal TUI mode).
+Requires Go 1.22+ (and standard X11/OpenGL dev headers on Linux for Ebiten GPU mode, for the optional `-ui=gpu` window).
 
 ```bash
 cd microresonance_server
 go build -o receiverd ./cmd/receiverd
 
 # UDP ingest (:5555) + HTTP emitter/TSF API (:8080);
-# GPU dashboard when a display is available, terminal TUI otherwise
+# web interface on http://localhost:8080/ (opens a browser; -open=false to skip)
 ./receiverd
 
-# Force terminal TUI
-./receiverd -gpu=false
+# old GPU window or terminal TUI
+./receiverd -ui=gpu
+./receiverd -ui=tui
 ```
