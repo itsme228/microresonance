@@ -290,14 +290,18 @@ func TestLockSurvivesMovementNoise(t *testing.T) {
 	h := []HistPoint{}
 	add := func(n int, signal, noise float64, moving bool) {
 		for i := 0; i < n; i++ {
-			sign := float64(1 - 2*(len(h)/8%2))
-			h = append(h, HistPoint{Z: Vec{complex(signal, 0)}, Noise: Vec{complex(noise*sign, 0)}, Moving: moving})
+			h = append(h, HistPoint{Z: Vec{complex(signal, 0)}, Noise: Vec{complex(noise, 0)}, Moving: moving})
 		}
 	}
 	add(100, 0.005, 0.0002, false)
 	add(60, 0.004, 0.003, true)
 	if s := LockStates(h, 8); s[len(s)-1] != LockMove {
 		t.Errorf("movement noise: state %d", s[len(s)-1])
+	}
+	// долгая тряска без различимого сигнала — уже не захват
+	add(150, 0.004, 0.003, true)
+	if s := LockStates(h, 8); s[len(s)-1] != LockNone {
+		t.Errorf("endless movement noise: state %d", s[len(s)-1])
 	}
 	add(100, 0.005, 0.0002, false)
 	add(60, 0.0001, 0.0002, false)

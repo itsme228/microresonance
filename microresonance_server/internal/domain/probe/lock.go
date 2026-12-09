@@ -20,6 +20,7 @@ const (
 	lockKeepSNR = 10.0 // дБ, чтобы удержать: слабый сигнал у порога не должен мигать
 	lockMaxStep = 5.0  // град между соседними отрезками по ~0.25 с
 	moveTail    = 50   // окон (~1.5 с) после движения тело ещё «успокаивается»
+	moveHold    = 66   // окон (~2 с): дольше без чистого сигнала не верим, что он есть
 	driftSpan   = 100  // окон (~3 с) непрерывного изменения, чтобы назвать это уходом
 )
 
@@ -49,6 +50,7 @@ func LockStates(h []HistPoint, blk int) []int {
 	turn := make([]int, len(h)) // куда ушла фаза: +1, −1 или 0, если стоит
 	lastMove := -moveTail - 1
 	quiet := 0.0 // мощность шума в покое
+	unseen := 0  // окон подряд захват держится только на слове
 	over := func(level, power, db float64) bool { return level > math.Sqrt(power)*math.Pow(10, db/20) }
 	for i := range h {
 		if h[i].Moving {
@@ -81,11 +83,13 @@ func LockStates(h []HistPoint, blk int) []int {
 		if !over(cur.Norm(), power, need) {
 			// тряска при движении поднимает шум на контрольной частоте: пока сигнал
 			// заметно выше шума покоя, захваченную волну не считаем пропавшей
-			if moved && held && over(cur.Norm(), quiet, lockKeepSNR) {
+			if moved && held && unseen < moveHold && over(cur.Norm(), quiet, lockKeepSNR) {
 				out[i] = LockMove
+				unseen++
 			}
 			continue
 		}
+		unseen = 0
 		out[i] = LockOK
 		if i+1 < 2*blk {
 			continue
