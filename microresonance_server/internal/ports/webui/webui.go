@@ -41,7 +41,26 @@ func DriveFrom(p httpapi.ProtocolConfig) probe.Drive {
 			d.Tones = append(d.Tones, t.Freq)
 		}
 	}
+	d.AMHz = amFreq(p.Tones)
 	return d
+}
+
+// amFreq узнаёт АМ-синус по тонам: несущая, затем боковые на ±fm равной громкости
+// с фазами +90° и 270° относительно неё. Иначе 0.
+func amFreq(t []httpapi.Tone) float64 {
+	if len(t) != 3 {
+		return 0
+	}
+	c, l, u := t[0], t[1], t[2]
+	fm := u.Freq - c.Freq
+	near := func(a, b float64) bool { return math.Abs(a-b) < 0.02 }
+	if fm <= 0 || !near(c.Freq-l.Freq, fm) || !near(l.LeftLevel, u.LeftLevel) || !near(l.RightLevel, u.RightLevel) {
+		return 0
+	}
+	if !near(l.LeftPhase-c.LeftPhase, 90) || !near(u.LeftPhase-c.LeftPhase, 270) {
+		return 0
+	}
+	return math.Round(fm*100) / 100
 }
 
 // Register вешает интерфейс на "/" и его API на /api/….

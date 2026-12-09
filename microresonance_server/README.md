@@ -28,7 +28,8 @@ Go-based real-time acquisition, **802.11 TSF-coherent I/Q lock-in demodulation**
 anyone in that network can change the output, as with `/api/protocol`.
 
 Drive modes: single tone (with right-channel phase), up to 8 mixed tones, beats (left `f`,
-right `f+Δ`), MIMO (a frequency per exciter), aiming, chirp sweep. `STOP` mutes the emitter.
+right `f+Δ`), AM sine (carrier plus two sidebands; per sensor the received modulation depth,
+envelope delay and sideband asymmetry), MIMO (a frequency per exciter), aiming, chirp sweep. `STOP` mutes the emitter.
 The levels of one channel are scaled down so that their sum stays below 98 %.
 
 Per sensor: amplitude per axis, phase, phase drift and jitter, signal/noise, headroom to the

@@ -29,7 +29,7 @@ main { display: grid; grid-template-columns: 380px minmax(0, 1fr); gap: 12px; pa
 .btn:disabled { opacity: .45; cursor: default; }
 .btn.small { min-height: 32px; padding: 4px 10px; }
 .seg { display: flex; flex-wrap: wrap; gap: 4px; background: var(--input); border-radius: 10px; padding: 4px; }
-.seg button { flex: 1 0 30%; font: inherit; border: 0; background: none; color: var(--soft); padding: 9px 6px; border-radius: 7px; cursor: pointer; }
+.seg button { flex: 1 0 22%; font: inherit; border: 0; background: none; color: var(--soft); padding: 9px 6px; border-radius: 7px; cursor: pointer; }
 .seg button.on { background: var(--cta); color: var(--cta-label); font-weight: 700; }
 .seg.mini button { flex: 1; padding: 5px; }
 .hint { color: var(--muted); font-size: 12.5px; margin: 10px 2px 4px; }

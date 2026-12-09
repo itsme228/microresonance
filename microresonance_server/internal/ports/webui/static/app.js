@@ -9,6 +9,7 @@ const color = id => COLORS[id] || '#ddd';
 const MODES = {
   tone:  ['Тон', 'Одна частота. Можно подать на один или оба излучателя и сдвинуть фазу правого.'],
   mix:   ['Микс', 'Несколько частот сразу. Каждую можно отдать левому, правому или обоим излучателям.'],
+  am:    ['АМ', 'Несущая, громкость которой качается с частотой fm. На приёме видно, насколько глубоко и с какой задержкой качание доходит через тело.'],
   beat:  ['Биения', 'Левый играет F, правый F + Δ. В теле волны складываются и «пульсируют» с частотой Δ.'],
   mimo:  ['MIMO', 'Каждый излучатель на своей частоте: каждый датчик видит оба пути одновременно.'],
   focus: ['Наведение', 'Подбор фазы и громкости двух излучателей так, чтобы усилить или погасить волну там, где стоит датчик.'],
@@ -19,6 +20,7 @@ const ui = {
   mode: 'tone',
   tone: {freq: 266.7, level: 20, side: 'both', phase: 0},
   mix: [{freq: 266.7, level: 15, side: 'L', phase: 0}, {freq: 366.7, level: 15, side: 'L', phase: 0}],
+  am: {freq: 266.7, mod: 20, depth: 80, level: 20, side: 'both'},
   beat: {freq: 266.7, delta: 4, left: 20, right: 20},
   mimo: {fl: 266.7, fr: 366.7, left: 20, right: 20},
   focus: {freq: 266.7, level: 20, target: 3},
@@ -37,10 +39,19 @@ const tone = (freq, left, right, extra = {}) => ({freq, leftLevel: left, rightLe
   leftEnabled: left > 0, rightEnabled: right > 0, ...extra});
 const sided = (freq, level, side, phase) => tone(freq, side === 'R' ? 0 : level, side === 'L' ? 0 : level, {rightPhase: phase});
 
+// АМ = несущая и две боковые по m/2: level·sin(ωt)·(1 + m·sin(ωm·t)).
+// Порядок важен: первым идёт опорный тон, по нему работают педали.
+function amTones({freq, mod, depth, level, side}) {
+  const one = (f, lv, phase) => tone(+f.toFixed(2), side === 'R' ? 0 : lv, side === 'L' ? 0 : lv, {leftPhase: phase, rightPhase: phase});
+  const sb = level * depth / 200;
+  return [one(freq, level, 0), one(freq - mod, sb, 90), one(freq + mod, sb, 270)];
+}
+
 // что излучать в текущем режиме (кроме наведения: им управляет сервер)
 function drive() {
   const m = ui.mode;
   if (m === 'tone') return {preset: 'manual', tones: [sided(ui.tone.freq, ui.tone.level, ui.tone.side, ui.tone.phase)]};
+  if (m === 'am') return {preset: 'manual', tones: amTones(ui.am)};
   if (m === 'mix') return {preset: 'manual', tones: ui.mix.map(t => sided(t.freq, t.level, t.side, t.phase))};
   if (m === 'beat') return {preset: 'manual', tones: [tone(ui.beat.freq, ui.beat.left, 0), tone(+(ui.beat.freq + ui.beat.delta).toFixed(2), 0, ui.beat.right)]};
   if (m === 'mimo') return {preset: 'manual', tones: [tone(ui.mimo.fl, ui.mimo.left, 0), tone(ui.mimo.fr, 0, ui.mimo.right)]};
@@ -56,6 +67,12 @@ function send() {
   sendTimer = setTimeout(() => { const d = drive(); if (d) post('/api/drive', {...d, stop: stopped}); }, 150);
 }
 
+function isAM(t) {
+  const near = (a, b) => Math.abs(a - b) < 0.02;
+  return t.length === 3 && t[2].freq > t[0].freq && near(t[2].freq - t[0].freq, t[0].freq - t[1].freq) &&
+    near(t[1].leftPhase || 0, 90) && near(t[2].leftPhase || 0, 270);
+}
+
 // При открытии страницы показываем то, что излучается сейчас, а не прошлые значения
 // браузера: иначе первое касание ползунка дало бы скачок громкости.
 function adopt(d) {
@@ -67,6 +84,7 @@ function adopt(d) {
   };
   // чужие громкости из браузера не должны пережить перезагрузку ни в одном режиме
   const level = Math.max(0, ...on.map(t => Math.max(lv(t).l, lv(t).r)));
+  ui.am.level = level;
   Object.assign(ui.beat, {left: level, right: level});
   Object.assign(ui.mimo, {left: level, right: level});
   ui.focus.level = Math.max(1, level);
@@ -75,6 +93,11 @@ function adopt(d) {
   if (d.preset === 'chirp') {
     ui.mode = 'sweep';
     ui.sweep = {f0: d.chirpF0, f1: d.chirpF1, sec: d.chirpMs / 1000};
+  } else if (isAM(on)) {
+    const [c, l] = on, a = lv(c), s = lv(l);
+    ui.mode = 'am';
+    ui.am = {freq: c.freq, mod: +(c.freq - l.freq).toFixed(2), level: Math.max(a.l, a.r), side: a.l && a.r ? 'both' : a.r ? 'R' : 'L',
+      depth: Math.round(200 * Math.max(s.l, s.r) / Math.max(a.l, a.r))};
   } else if (on.length === 1) {
     ui.mode = 'tone';
     ui.tone = asSide(on[0]);
@@ -152,6 +175,10 @@ function buildControls() {
     if (ui.mix.length < 8) box.append(el('button', {class: 'btn wide', onclick: () => {
       ui.mix.push({freq: ui.mix[ui.mix.length - 1].freq + 50, level: 10, side: 'L', phase: 0}); buildControls(); send();
     }}, '+ Добавить тон'));
+  } else if (m === 'am') {
+    box.append(freqField('Несущая', ui.am, 'freq'), slider('fm — частота модуляции', ui.am, 'mod', 3, 60, 1, ' Гц'),
+      slider('Глубина', ui.am, 'depth', 5, 100, 5, '%'), slider('Громкость несущей', ui.am, 'level', 0, 50, 1, '%'),
+      choice(ui.am, 'side', SIDES));
   } else if (m === 'beat') {
     box.append(freqField('F (левый)', ui.beat, 'freq'), slider('Δ — частота биений', ui.beat, 'delta', 0.5, 20, 0.5, ' Гц'),
       slider('Громкость левого', ui.beat, 'left', 0, 100, 1, '%'), slider('Громкость правого', ui.beat, 'right', 0, 100, 1, '%'));
@@ -239,7 +266,7 @@ function drawSensor(s) {
   alarm.textContent = s.clip ? 'ПЕРЕГРУЗКА датчика: убавь громкость, цифры недостоверны' : 'Датчик молчит';
   let html = '';
   const t = s.tones[0];
-  if (t && s.tones.length === 1) {
+  if (t && (s.tones.length === 1 || s.am)) {
     const peak = Math.max(...t.axis, 1e-9);
     const heard = t.snr > 6, or = v => heard ? v : '—'; // без сигнала фаза и уход — случайные числа
     html = `<div class="big-num">${mg(t.amp)} <small>mg на ${t.freq} Гц</small></div><div class="stats">` +
@@ -248,6 +275,12 @@ function drawSensor(s) {
       stat('уход', or(t.drift.toFixed(2) + '°/с'), !heard ? '' : Math.abs(t.drift) < 1 ? 'good' : Math.abs(t.drift) < 5 ? 'warn' : 'bad') +
       stat('дрожание', or(t.jitter.toFixed(1) + '°'), !heard ? '' : t.jitter < 5 ? 'good' : t.jitter < 15 ? 'warn' : 'bad') + '</div>' +
       AXES.map((a, i) => bar('ось ' + a, t.axis[i] / peak, mg(t.axis[i]) + ' mg')).join('');
+    if (s.am) {
+      const a = s.am, ok = a.snr > 10, show = v => ok ? v : '—';
+      html += '<div class="stats">' + stat('глубина АМ', show((a.depth * 100).toFixed(0) + '%')) +
+        stat('задержка', show(a.delay.toFixed(2) + ' мс')) + stat('перекос боковых', show(a.asym.toFixed(1) + ' дБ')) +
+        stat('боковые с/ш', a.snr.toFixed(0) + ' дБ', a.snr > 30 ? 'good' : a.snr > 10 ? 'warn' : 'bad') + '</div>';
+    }
   } else if (t) {
     html = '<table><tr><th>тон, Гц</th><th>mg</th><th>с/ш, дБ</th><th>фаза</th><th>уход °/с</th></tr>' +
       s.tones.map(t => `<tr><td>${t.freq}</td><td><b>${mg(t.amp)}</b></td><td>${t.snr.toFixed(0)}</td><td>${t.snr > 6 ? t.phase.toFixed(0) + '°' : '—'}</td><td>${t.snr > 6 ? t.drift.toFixed(2) : '—'}</td></tr>`).join('') + '</table>';

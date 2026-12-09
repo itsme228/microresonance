@@ -97,3 +97,20 @@ func TestNoFalseDriftNextToStrongTone(t *testing.T) {
 		t.Fatalf("drift %v amp %v", weak.Drift, weak.Amp)
 	}
 }
+
+// Глубина и задержка огибающей восстанавливаются из несущей и двух боковых.
+func TestEnvelopeDepthAndDelay(t *testing.T) {
+	const fc, fm, depth, delay = 266.7, 20.0, 0.6, 0.004
+	a := New()
+	a.SetDriveFunc(func() Drive { return Drive{Tones: []float64{fc, fc - fm, fc + fm}, AMHz: fm} })
+	lag := 2 * math.Pi * fm * delay
+	feed(a, 4009, 134, map[float64][2]float64{
+		fc:      {0.2, 0.7},
+		fc - fm: {0.1 * depth, 0.7 + math.Pi/2 + lag},
+		fc + fm: {0.1 * depth, 0.7 - math.Pi/2 - lag},
+	})
+	am := a.Snapshot(time.Now())[0].AM
+	if am == nil || math.Abs(am.Depth-depth) > 0.02 || math.Abs(am.Delay-delay*1000) > 0.2 || math.Abs(am.Asym) > 0.3 {
+		t.Fatalf("am = %+v", am)
+	}
+}

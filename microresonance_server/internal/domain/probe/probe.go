@@ -26,6 +26,7 @@ const (
 // Drive — что сейчас излучается.
 type Drive struct {
 	Tones   []float64
+	AMHz    float64 // >0: Tones = несущая, нижняя и верхняя боковые АМ-синуса
 	Chirp   bool
 	F0, F1  float64
 	ChirpMs int
@@ -96,6 +97,9 @@ func driveKey(d Drive) string {
 	for _, f := range d.Tones {
 		b.WriteString(strconv.FormatFloat(f, 'f', 3, 64) + ",")
 	}
+	if d.AMHz > 0 {
+		b.WriteString("am")
+	}
 	if d.Chirp {
 		b.WriteString("chirp" + strconv.FormatFloat(d.F0, 'f', 1, 64) + "-" + strconv.FormatFloat(d.F1, 'f', 1, 64) + "/" + strconv.Itoa(d.ChirpMs))
 	}
@@ -123,14 +127,20 @@ func lockin(v *[3][]float64, t0, dt, f float64) Vec {
 	return out
 }
 
+// noiseFreq — ближайшая к тону частота, на которой не излучается ничего.
 func noiseFreq(f float64, tones []float64) float64 {
-	n := f + noiseOffset
-	for _, t := range tones {
-		if math.Abs(t-n) < 12 {
-			return f - noiseOffset
+	for k := 0.0; k < 8; k++ {
+		for _, n := range []float64{f + noiseOffset + 14*k, f - noiseOffset - 14*k} {
+			free := true
+			for _, t := range tones {
+				free = free && math.Abs(t-n) >= 12
+			}
+			if free {
+				return n
+			}
 		}
 	}
-	return n
+	return f + noiseOffset
 }
 
 // Push принимает одно сырое окно (g). gyro — СКО угловой скорости в окне.
@@ -279,6 +289,29 @@ type ToneStat struct {
 	Vector Vec        `json:"-"`      // комплексные амплитуды
 }
 
+// AMStat — огибающая АМ-синуса, какой она дошла до датчика (ось сильнейшей несущей).
+type AMStat struct {
+	Mod   float64 `json:"mod"`   // Гц
+	Depth float64 `json:"depth"` // глубина модуляции на приёме, 1 = 100 %
+	Delay float64 `json:"delay"` // задержка огибающей, мс; однозначна в пределах ±период/2
+	Asym  float64 `json:"asym"`  // верхняя боковая к нижней, дБ: наклон отклика
+	SNR   float64 `json:"snr"`   // дБ, слабейшей боковой
+}
+
+// envelope: для боковых l, u и несущей c комплексная огибающая равна u/c + conj(l/c);
+// у неискажённого m·sin(ωm·t) это −j·m.
+func envelope(mod float64, tones []ToneStat) *AMStat {
+	c, l, u := tones[0], tones[1], tones[2]
+	ax := c.Main
+	if cmplx.Abs(c.Vector[ax]) == 0 {
+		return nil
+	}
+	lo, up := l.Vector[ax]/c.Vector[ax], u.Vector[ax]/c.Vector[ax]
+	e := (up + cmplx.Conj(lo)) * 1i
+	return &AMStat{Mod: mod, Depth: cmplx.Abs(e), Delay: -cmplx.Phase(e) / (2 * math.Pi * mod) * 1000,
+		Asym: 20 * math.Log10((cmplx.Abs(up)+1e-12)/(cmplx.Abs(lo)+1e-12)), SNR: math.Min(l.SNR, u.SNR)}
+}
+
 // SensorStat — снимок датчика.
 type SensorStat struct {
 	ID     uint8      `json:"id"`
@@ -289,6 +322,7 @@ type SensorStat struct {
 	Clip   bool       `json:"clip"`
 	Motion float64    `json:"motion"` // СКО гироскопа за 1 с
 	Tones  []ToneStat `json:"tones"`
+	AM     *AMStat    `json:"am,omitempty"`
 	Trace  []float64  `json:"trace"` // амплитуда первого тона по окнам: видны биения
 }
 
@@ -322,6 +356,9 @@ func (a *Analyzer) stat(id uint8, s *sensorState, now time.Time) SensorStat {
 		}
 		ts.Drift, ts.Jitter = phaseTrend(s.ring, t, ts.Main, s.rate, trendBlock(t, a.drive.Tones))
 		st.Tones = append(st.Tones, ts)
+	}
+	if a.drive.AMHz > 0 && len(st.Tones) == 3 {
+		st.AM = envelope(a.drive.AMHz, st.Tones)
 	}
 	for _, w := range s.ring {
 		if len(w.z) > 0 {
