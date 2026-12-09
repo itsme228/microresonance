@@ -11,7 +11,7 @@
 body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
 header { display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: var(--card); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 3; flex-wrap: wrap; }
 .brand { font-size: 17px; color: var(--soft); } .brand b { color: var(--cta); }
-.spacer { flex: 1; }
+.actions { margin-left: auto; display: flex; gap: 8px; }
 .chips { display: flex; gap: 6px; flex-wrap: wrap; }
 .chip { border: 1px solid var(--line2); border-radius: 999px; padding: 4px 10px; font-size: 12px; color: var(--soft); }
 .chip::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; background: var(--cta); }
@@ -64,7 +64,7 @@ th { color: var(--muted); font-weight: 400; }
 canvas { width: 100%; display: block; }
 .alarm { background: #823437; border-radius: 8px; padding: 6px 10px; margin-top: 8px; font-size: 12.5px; }
 .muted { color: var(--muted); font-size: 12.5px; }
-.tabs { margin: 0; } .tabs button { padding: 6px 16px; flex: none; }
+.tabs { margin: 0; } .tabs button { padding: 6px 11px; flex: none; } .tabs { flex-wrap: wrap; } header .btn { padding: 8px 12px; }
 .motion { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; padding: 12px; align-items: start; }
 .motion .sensors { grid-template-columns: minmax(0, 1fr); }
 .wide-col { grid-column: 1 / -1; }
