@@ -88,6 +88,10 @@ static int16_t quantizeRawG(float g) {
     return (int16_t)lrintf(q);
 }
 
+// LSM6DSOX pedometer, read by lsmTask and reported by dspTask and the status page.
+static volatile uint16_t s_steps = 0;
+static volatile uint8_t  s_pedoEnabled = 0;  // EMB_FUNC_EN_A as read back
+
 // --- DSP Constants ---
 #define FFT_SIZE       128   // == DSP_WINDOW_SAMPLES
 #define DSP_MAGIC_LOG  0x4D4Cu // MagicLog: [0x4C,0x4D,len,text]
@@ -300,6 +304,16 @@ static void computeAndSend(const SensorSample* w, int n, int ab) {
             Serial.printf("[UDP-RAW] sent magic=0x%04X sensor=%d tsf=%llu samples=%d\n",
                 rpkt.magic, rpkt.sensor_id, (unsigned long long)rpkt.tsf_us, (int)rpkt.window_samples);
         }
+        static uint32_t s_lastStepMs = 0;
+        if (nowMs - s_lastStepMs >= 1000) {
+            s_lastStepMs = nowMs;
+            uint8_t msg[64];
+            int len = snprintf((char*)msg + 3, sizeof(msg) - 3, "[IMU] id=%d steps=%u", (int)rpkt.sensor_id, (unsigned)s_steps);
+            msg[0] = 0x4C;
+            msg[1] = 0x4D;
+            msg[2] = (uint8_t)len;
+            sendUdpPacket("192.168.200.10", 5555, msg, (size_t)(3 + len));
+        }
         s_rawSentTotal++;
         s_lastRawSendTsfUs = tsf0;
         s_lastRawSendMonoUs = (uint32_t)(esp_timer_get_time() / 1000);
@@ -312,9 +326,40 @@ static volatile uint32_t s_tsfStampLagUs = 0;
 static volatile uint32_t s_tsfStampJitterUs = 0;
 static volatile uint32_t s_isrToSpiLagUs = 0;
 
+// LSM6DSOX built-in pedometer. Its counter lives in the embedded-functions
+// register bank, so it is read by lsmTask, the only user of the I2C bus.
+
+static void lsmWrite(uint8_t reg, uint8_t value) {
+    Wire.beginTransmission(g_lsmAddr);
+    Wire.write(reg);
+    Wire.write(value);
+    Wire.endTransmission();
+}
+
+static int lsmReadByte(uint8_t reg) {
+    Wire.beginTransmission(g_lsmAddr);
+    Wire.write(reg);
+    if (Wire.endTransmission(false) != 0 || Wire.requestFrom((uint16_t)g_lsmAddr, (uint8_t)1, true) != 1) return -1;
+    return Wire.read();
+}
+
+static void pedometerRead() {
+    lsmWrite(0x01, 0x80);  // FUNC_CFG_ACCESS: embedded bank
+    int lo = lsmReadByte(0x62), hi = lsmReadByte(0x63), en = lsmReadByte(0x04);
+    lsmWrite(0x01, 0x00);  // back to the main bank
+    if (lo >= 0 && hi >= 0) s_steps = (uint16_t)(lo | (hi << 8));
+    if (en >= 0) s_pedoEnabled = (uint8_t)en;
+}
+
 static void lsmTask(void* arg) {
     Serial.println("[lsmTask] started on Core 0");
+    uint32_t lastPedoMs = 0;
     for (;;) {
+        if (millis() - lastPedoMs >= 1000) {
+            lastPedoMs = millis();
+            pedometerRead();
+        }
+
         // Snapshot active ring buffer index once per iteration
         int ab = g_active_ab;
 
@@ -567,5 +612,5 @@ String dspStatus() {
     char line[120];
     snprintf(line, sizeof(line), "fs=%.2f clock_err=%.1fus resync=%u fifo_over=%u pkts=%u",
              s_sampleRate, s_clockErrUs, (unsigned)s_clockResyncs, (unsigned)s_fifoOverflows, (unsigned)s_pktsTotal);
-    return String(line);
+    return String(line) + " steps=" + String((unsigned)s_steps) + " pedo=0x" + String(s_pedoEnabled, HEX);
 }

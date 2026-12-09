@@ -74,9 +74,20 @@ static void wifiConnect() {
     }
 }
 
+// Every address answering on the sensor bus, shown on the status page.
+static String g_i2cFound;
+
+static void i2cScan() {
+    for (uint8_t a = 0x08; a < 0x78; a++) {
+        Wire.beginTransmission(a);
+        if (Wire.endTransmission() == 0) g_i2cFound += " 0x" + String(a, HEX);
+    }
+}
+
 static void lsmInit() {
     Wire.begin(3, 2, 400000); 
     delay(100);
+    i2cScan();
     // SA0 = VDD -> 0x6B, SA0 = GND -> 0x6A
     Wire.beginTransmission(0x6B);
     if (Wire.endTransmission() != 0) {
@@ -108,6 +119,15 @@ static void lsmInit() {
     Wire.beginTransmission(g_lsmAddr);
     Wire.write(0x19); Wire.write(0x20); 
     Wire.endTransmission();
+
+    // built-in pedometer: embedded bank, EMB_FUNC_EN_A and EMB_FUNC_INIT_A
+    const uint8_t pedo[][2] = {{0x01, 0x80}, {0x04, 0x08}, {0x66, 0x08}, {0x01, 0x00}};
+    for (const auto& r : pedo) {
+        Wire.beginTransmission(g_lsmAddr);
+        Wire.write(r[0]);
+        Wire.write(r[1]);
+        Wire.endTransmission();
+    }
 
     pinMode(6, INPUT); 
     pinMode(1, INPUT); 
@@ -148,7 +168,7 @@ static String statusLine() {
     char line[200];
     snprintf(line, sizeof(line), "mr-receiver %d build " __DATE__ " " __TIME__ " %s uptime=%lus\n",
              SENSOR_ID, dspStatus().c_str(), (unsigned long)(millis() / 1000));
-    return String(line);
+    return String(line) + "i2c:" + g_i2cFound + "\n";
 }
 
 void loop() {
