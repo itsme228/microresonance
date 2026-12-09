@@ -47,8 +47,12 @@ than the other.
 Ported from the old window, one column per sensor: **Signal** (oscillogram, spectrum and a
 waterfall per axis), **Dynamics** (30 s of the reference tone: amplitude, phase, axis phase
 differences, gyro, sEMG, orbits; `Z` zeroes the phase), **Bands** (the causal IIR filterbank)
-and **Correlation** (between sensors, on a common TSF time grid). Not ported: the old window's
-binary raw-dump button.
+and **Correlation** (between sensors, on a common TSF time grid). The top of **Bands** is half of
+each sensor's own sample rate, so it differs slightly between boards.
+
+The **raw dump** switch in the header writes every sensor packet unchanged (all ADXL355 axes,
+LSM6DSOX, sEMG), plus the drive and calibration cues, to `data/dumps/*.mrdump`, about 0.35 GB
+per hour with two sensors. Read it with `scripts/read_dump.py`.
 
 ## Motion screen
 

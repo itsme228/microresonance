@@ -15,6 +15,7 @@ import (
 
 	"server/internal/domain/motion"
 	"server/internal/domain/probe"
+	"server/internal/domain/rawdump"
 	"server/internal/domain/signal"
 	"server/internal/ports/httpapi"
 )
@@ -82,7 +83,10 @@ func Register(mux *http.ServeMux, store *httpapi.ConfigStore) {
 	mux.HandleFunc("POST /api/classifier", s.post(s.classifier))
 	mux.HandleFunc("POST /api/focus", s.post(s.focusAction))
 
-	motion.Default.Recording = signal.IsPhysioRecording
+	// разметка движений пишется и при записи, и при сыром дампе
+	motion.Default.Recording = func() bool { return signal.IsPhysioRecording() || rawdump.Default.Active() }
+	rawdump.Default.State = s.dumpState
+	mux.HandleFunc("POST /api/dump", s.post(s.dump))
 	if err := motion.Default.Load("data/motion.json"); err != nil {
 		log.Printf("[motion] %v", err)
 	}
@@ -286,7 +290,7 @@ func (s *server) live(w http.ResponseWriter, _ *http.Request) {
 	out := map[string]any{
 		"drive": driveMsg{Preset: p.Preset, Tones: p.Tones, ChirpF0: p.ChirpF0, ChirpF1: p.ChirpF1, ChirpMs: p.ChirpMs, Stop: p.PanicStop},
 		"tx":    s.an.Tx(now), "sensors": sensors, "class": classes,
-		"recording": signal.IsPhysioRecording(), "focus": s.focus.view(),
+		"recording": signal.IsPhysioRecording(), "focus": s.focus.view(), "dump": rawdump.Default.Status(now),
 	}
 	if p.Preset == "chirp" {
 		out["sweep"] = s.an.Sweep()
@@ -338,5 +342,36 @@ func (s *server) motionAction(body *json.Decoder) error {
 	case "clear":
 		motion.Default.Clear(m.Sensor)
 	}
+	return nil
+}
+
+// dumpState — пометка в сыром дампе: что излучается и что просят сделать калибровки.
+func (s *server) dumpState(now time.Time) []byte {
+	p := s.store.GetProtocol()
+	cues := map[string]string{}
+	for _, id := range []uint8{2, 3, 4} {
+		if cue := s.cls.Cue(id, now); cue != "" {
+			cues[strconv.Itoa(int(id))] = cue
+		}
+	}
+	b, err := json.Marshal(map[string]any{"cue": cues, "drive": driveMsg{Preset: p.Preset, Tones: p.Tones,
+		ChirpF0: p.ChirpF0, ChirpF1: p.ChirpF1, ChirpMs: p.ChirpMs, Stop: p.PanicStop}})
+	if err != nil {
+		return []byte("{}")
+	}
+	return b
+}
+
+func (s *server) dump(body *json.Decoder) error {
+	var m struct {
+		On bool `json:"on"`
+	}
+	if err := body.Decode(&m); err != nil {
+		return err
+	}
+	if m.On {
+		return rawdump.Default.Start("data/dumps", time.Now())
+	}
+	rawdump.Default.Stop()
 	return nil
 }

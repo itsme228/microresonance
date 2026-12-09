@@ -11,6 +11,7 @@ import (
 	"server/internal/domain/ingest"
 	"server/internal/domain/motion"
 	"server/internal/domain/probe"
+	"server/internal/domain/rawdump"
 	"server/internal/domain/signal"
 	"strings"
 	"time"
@@ -178,6 +179,7 @@ func (l *Listener) Listen() error {
 		}
 		now := time.Now()
 		lastReadAt = now
+		rawdump.Default.Packet(buf[:n], now)
 
 		// Log packet handling
 		if n >= 3 && buf[0] == 0x4C && buf[1] == 0x4D {

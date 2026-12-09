@@ -402,6 +402,9 @@ async function refresh() {
     $('#rec').classList.toggle('on', live.recording);
     $('#rec').textContent = live.recording ? '● Пишу' : '● Запись';
     chips();
+    const dump = live.dump;
+    $('#dump').classList.toggle('on', dump.active);
+    $('#dump').textContent = dump.active ? `● Дамп ${dump.mb.toFixed(1)} МБ · ${Math.floor(dump.sec)} с` : '● Сырой дамп';
     for (const card of [...$('#sensors').children]) if (!live.sensors.some(s => 's' + s.id === card.id)) card.remove();
     live.sensors.forEach(drawSensor);
     if (tick++ % 4 === 0) {
@@ -433,5 +436,6 @@ $('#stop').onclick = () => {
   post('/api/drive', {...d, stop: stopped});
 };
 $('#rec').onclick = () => post('/api/record', {on: !live.recording});
+$('#dump').onclick = () => post('/api/dump', {on: !live.dump.active});
 buildModes();
 refresh();
