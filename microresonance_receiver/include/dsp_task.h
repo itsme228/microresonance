@@ -1,6 +1,7 @@
 #pragma once
 #include "dsp_packet.h"
 #include <stdint.h>
+#include <Arduino.h>
 
 // FreeRTOS task parameters: lsmTask (Core 0), sensorTask (Core 1), and dspTask (Core 1).
 
@@ -25,4 +26,5 @@ struct DspTaskConfig {
     void*     tcp_mutex;        // Optional SemaphoreHandle_t
 };
 
+String dspStatus();
 void dspTaskStart(const DspTaskConfig& cfg);

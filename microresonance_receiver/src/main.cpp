@@ -11,6 +11,25 @@
 
 #include "config_poller.h"
 #include "dsp_task.h"
+#include "ota_http.h"
+
+// Real credentials live in include/secrets.h (git-ignored).
+#if __has_include("secrets.h")
+#include "secrets.h"
+#endif
+#ifndef WIFI_SSID
+#define WIFI_SSID    "YOUR_WIFI_SSID"
+#define WIFI_PASS    "YOUR_WIFI_PASSWORD"
+#endif
+#ifndef OTA_PASSWORD
+#define OTA_PASSWORD "change-me"
+#endif
+#ifndef SENSOR_ID
+#define SENSOR_ID 4
+#endif
+
+uint8_t g_lsmAddr = 0x6B;
+extern const uint8_t ADXL_CS_PIN = 8;
 
 #define ADXL_CS   8
 #define ADXL_MOSI 9
@@ -23,8 +42,6 @@
 PL::ADXL355    adxl355;
 extern const uint8_t ADXL_DRDY_PIN = ADXL_DRDY;
 
-static const char* WIFI_SSID  = "YOUR_WIFI_SSID";
-static const char* WIFI_PASS  = "YOUR_WIFI_PASSWORD";
 static const char* SERVER_IP  = "192.168.200.10";
 static const uint16_t SERVER_PORT    = 5555;
 static const uint16_t HTTP_PORT      = 8080;
@@ -60,30 +77,35 @@ static void wifiConnect() {
 static void lsmInit() {
     Wire.begin(3, 2, 400000); 
     delay(100);
+    // SA0 = VDD -> 0x6B, SA0 = GND -> 0x6A
     Wire.beginTransmission(0x6B);
     if (Wire.endTransmission() != 0) {
-        Serial.println("[LSM6DSOX] ERROR: Not found!");
-        return;
+        g_lsmAddr = 0x6A;
+        Wire.beginTransmission(0x6A);
+        if (Wire.endTransmission() != 0) {
+            Serial.println("[LSM6DSOX] ERROR: Not found!");
+            return;
+        }
     }
     
-    Wire.beginTransmission(0x6B);
+    Wire.beginTransmission(g_lsmAddr);
     Wire.write(0x12); Wire.write(0x05); 
     Wire.endTransmission();
     delay(50);
 
-    Wire.beginTransmission(0x6B);
+    Wire.beginTransmission(g_lsmAddr);
     Wire.write(0x10); Wire.write(0x80); 
     Wire.endTransmission();
-    Wire.beginTransmission(0x6B);
+    Wire.beginTransmission(g_lsmAddr);
     Wire.write(0x11); Wire.write(0x80); 
     Wire.endTransmission();
-    Wire.beginTransmission(0x6B);
+    Wire.beginTransmission(g_lsmAddr);
     Wire.write(0x12); Wire.write(0x44); 
     Wire.endTransmission();
-    Wire.beginTransmission(0x6B);
+    Wire.beginTransmission(g_lsmAddr);
     Wire.write(0x0D); Wire.write(0x01); 
     Wire.endTransmission();
-    Wire.beginTransmission(0x6B);
+    Wire.beginTransmission(g_lsmAddr);
     Wire.write(0x19); Wire.write(0x20); 
     Wire.endTransmission();
 
@@ -112,7 +134,7 @@ void setup() {
     adxlInit();
     lsmInit();
     DspTaskConfig cfg;
-    cfg.sensor_id      = 4;
+    cfg.sensor_id      = SENSOR_ID;
     cfg.demod_freq_hz  = &g_demodFreq;
     cfg.target_tsf_us  = &g_targetTsfUs;
     cfg.is_raw         = &g_isRaw;
@@ -122,7 +144,15 @@ void setup() {
     digitalWrite(LED_PIN, LOW);
 }
 
+static String statusLine() {
+    char line[200];
+    snprintf(line, sizeof(line), "mr-receiver %d build " __DATE__ " " __TIME__ " %s uptime=%lus\n",
+             SENSOR_ID, dspStatus().c_str(), (unsigned long)(millis() / 1000));
+    return String(line);
+}
+
 void loop() {
+    ota::service(OTA_PASSWORD, statusLine, nullptr);
     uint32_t now = millis();
     if (WiFi.status() != WL_CONNECTED) {
         if (now - lastReconnectMs >= RECONNECT_MS) {

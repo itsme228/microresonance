@@ -86,3 +86,13 @@ Requires [PlatformIO](https://platformio.org/):
    pio run -e esp32-s3 -t upload
    pio device monitor -b 115200
    ```
+
+## Boards, credentials, updates
+
+One source, one image per board: `pio run -e rx2|rx3|rx4` (`SENSOR_ID`, `HAS_EMG` in `platformio.ini`).
+Credentials go into `include/secrets.h` (git-ignored): `WIFI_SSID`, `WIFI_PASS`, `OTA_PASSWORD`.
+First flash over USB, later over Wi-Fi: `../scripts/ota_flash.sh <board-ip> .pio/build/rx3/firmware.bin`.
+`GET http://<board-ip>/` shows the measured sample rate, clock error and FIFO overflows.
+
+The ADXL355 is drained through its FIFO and samples are timestamped from a clock fitted to DRDY,
+so a late task neither loses samples nor shifts them in time.

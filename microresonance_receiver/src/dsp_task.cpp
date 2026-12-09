@@ -27,6 +27,12 @@
 // --- ADXL355: extern from main.cpp ---
 extern PL::ADXL355 adxl355;
 extern const uint8_t ADXL_DRDY_PIN;
+extern const uint8_t ADXL_CS_PIN;
+extern uint8_t g_lsmAddr;
+
+#ifndef HAS_EMG
+#define HAS_EMG 1
+#endif
 
 // --- UDP ---
 static int s_udp_sock = -1;
@@ -315,7 +321,7 @@ static void lsmTask(void* arg) {
         // EMG: analog input on GPIO1 is sampled here on Core 0, NOT in sensorTask on Core 1
         // (SAR ADC conversions draw current spikes on the 3.3V rail that couple into ADXL355)
         uint16_t ec = s_emgCnt[ab];
-        if (ec < DSP_RAW_SAMPLES) {
+        if (HAS_EMG && ec < DSP_RAW_SAMPLES) {
             s_emgBufLsm[ab][ec] = (uint16_t)analogRead(1);
             s_emgCnt[ab] = ec + 1;
         }
@@ -324,10 +330,10 @@ static void lsmTask(void* arg) {
         if (digitalRead(6) == HIGH) {
             uint16_t lc = s_lsmCnt[ab];
             if (lc < DSP_LSM_SLOTS) {
-                Wire.beginTransmission(0x6B);
+                Wire.beginTransmission(g_lsmAddr);
                 Wire.write(0x22); // OUTX_L_G
                 if (Wire.endTransmission(false) == 0) {
-                    Wire.requestFrom((uint16_t)0x6B, (uint8_t)12, true);
+                    Wire.requestFrom((uint16_t)g_lsmAddr, (uint8_t)12, true);
                     if (Wire.available() == 12) {
                         s_lsmGyroBufX[ab][lc] = Wire.read() | (Wire.read() << 8);
                         s_lsmGyroBufY[ab][lc] = Wire.read() | (Wire.read() << 8);
@@ -336,10 +342,10 @@ static void lsmTask(void* arg) {
                         s_lsmAccelBufY[ab][lc] = Wire.read() | (Wire.read() << 8);
                         s_lsmAccelBufZ[ab][lc] = Wire.read() | (Wire.read() << 8);
 
-                        Wire.beginTransmission(0x6B);
+                        Wire.beginTransmission(g_lsmAddr);
                         Wire.write(0x40); // TIMESTAMP0
                         if (Wire.endTransmission(false) == 0) {
-                            Wire.requestFrom((uint16_t)0x6B, (uint8_t)3, true);
+                            Wire.requestFrom((uint16_t)g_lsmAddr, (uint8_t)3, true);
                             if (Wire.available() == 3) {
                                 s_lsmTsBuf[ab][lc] = Wire.read() | (Wire.read() << 8) | (Wire.read() << 16);
                             }
@@ -353,106 +359,145 @@ static void lsmTask(void* arg) {
     }
 }
 
+// ADXL355 is drained through its FIFO (32 samples deep), so a late task loses
+// nothing. Timestamps come from a sample clock fitted to the DRDY interrupts:
+// tsf(n) = t0 + (n - n0) * T.
+static constexpr uint8_t kRegFifoEntries = 0x05;
+static constexpr uint8_t kRegFifoData = 0x11;
+static constexpr float   kGPerLsb = 3.9e-6f;  // +-2 g range
+
+static volatile uint32_t s_fifoOverflows = 0;
+static volatile uint32_t s_clockResyncs = 0;
+static volatile float    s_sampleRate = 4000.0f;
+static volatile float    s_clockErrUs = 0.0f;
+
+static void adxlRead(uint8_t reg, uint8_t* buf, size_t len) {
+    SPI.beginTransaction(SPISettings(8000000, MSBFIRST, SPI_MODE0));
+    digitalWrite(ADXL_CS_PIN, LOW);
+    SPI.transfer((uint8_t)((reg << 1) | 1));
+    SPI.transferBytes(nullptr, buf, len);
+    digitalWrite(ADXL_CS_PIN, HIGH);
+    SPI.endTransaction();
+}
+
+static float adxlValue(const uint8_t* b) {
+    int32_t v = ((int32_t)b[0] << 12) | ((int32_t)b[1] << 4) | (b[2] >> 4);
+    if (v & 0x80000) v -= 0x100000;
+    return v * kGPerLsb;
+}
+
 static void sensorTask(void* /*arg*/) {
     int ab  = 0;  // active ring buffer slot
     int cnt = 0;
-    bool wasWaiting = false;
-    uint64_t waitStartTsf = 0;
-    uint64_t s_lastWaitLogUs = 0;
-    uint32_t spiTotalUs = 0;
-    int spiCount = 0;
+    int64_t n = 0;         // samples taken out of the FIFO
+    bool    valid = false;
+    int64_t n0 = 0;
+    double  t0 = 0, T = 250.0, age = 0;
+    int     outliers = 0;
     Serial.println("[sensorTask] started on Core 1");
 
     for (;;) {
         uint32_t monoDrdyUs = 0;
-        if (xQueueReceive(s_drdy_queue, &monoDrdyUs, pdMS_TO_TICKS(10)) != pdTRUE) {
+        xQueueReceive(s_drdy_queue, &monoDrdyUs, pdMS_TO_TICKS(10));
+        xQueueReset(s_drdy_queue);
+
+        uint32_t isrUs = s_lastDrdyMonoUs;  // read before the FIFO level
+        uint8_t entries = 0;
+        adxlRead(kRegFifoEntries, &entries, 1);
+        entries &= 0x7F;
+        if (entries >= 96) {  // overflow: samples were lost
+            s_fifoOverflows++;
+            valid = false;
+            cnt = 0;
+        }
+        if (entries > 96) entries = 96;
+
+        uint32_t tSpi0 = (uint32_t)esp_timer_get_time();
+        int got = 0;
+        for (int left = entries; left >= 3;) {
+            uint8_t b[9];
+            adxlRead(kRegFifoData, b, 3);
+            left--;
+            if (b[2] & 0x02) break;       // empty
+            if (!(b[2] & 0x01)) continue; // not an X word: realign
+            adxlRead(kRegFifoData, b + 3, 6);
+            left -= 2;
+
+            SensorSample& s = s_bufs[ab][cnt];
+            s.x = adxlValue(b);
+            s.y = adxlValue(b + 3);
+            s.z = adxlValue(b + 6);
+            s.tsf_us = valid ? (uint64_t)(t0 + (double)(n - n0) * T) : 0;
+            n++;
+            got++;
+
+            if (!valid) continue;  // keep nothing until the clock is known
+
+            uint64_t tgt = *s_cfg.target_tsf_us;
+            if (tgt != 0) {  // SyncTrigger armed: hold until the target TSF
+                if (s.tsf_us < tgt) {
+                    cnt = 0;
+                    continue;
+                }
+                *s_cfg.target_tsf_us = 0;
+            }
+
+            if (++cnt >= DSP_WINDOW_SAMPLES) {
+                int readyBuf = ab;
+                ab  = (ab + 1) % kSampleBufCount;
+                cnt = 0;
+                // Reset counters for the next buffer slot BEFORE publishing g_active_ab
+                // so lsmTask on Core 0 never observes stale counts on the new slot.
+                s_lsmCnt[ab] = 0;
+                s_emgCnt[ab] = 0;
+                g_active_ab = ab;
+                if (xQueueSend(s_ready_queue, &readyBuf, 0) != pdTRUE) {
+                    int droppedBuf = 0;
+                    if (xQueueReceive(s_ready_queue, &droppedBuf, 0) == pdTRUE) s_staleDropTotal++;
+                    if (xQueueSend(s_ready_queue, &readyBuf, 0) != pdTRUE) s_bufOverruns++;
+                }
+            }
+        }
+        if (got == 0) continue;
+        s_spiRuntimeUs = ((uint32_t)esp_timer_get_time() - tSpi0) / got;
+
+        // newest sample taken <-> latest DRDY interrupt
+        uint64_t tsfNow = tsfNowUs();
+        uint32_t monoNow = (uint32_t)esp_timer_get_time();
+        if (tsfNow == 0) {
+            valid = false;
             continue;
         }
+        uint32_t ageUs = monoNow - isrUs;
+        s_isrToSpiLagUs = ageUs;
+        double measured = (double)tsfNow - (double)ageUs;
+        int64_t last = n - 1;
+        double err = valid ? measured - (t0 + (double)(last - n0) * T) : 0;
 
-        uint64_t tsfBefore = tsfNowUs();
-        uint32_t tSpi0 = (uint32_t)esp_timer_get_time();
-        auto acc     = adxl355.getAccelerations();
-        uint32_t tSpi1 = (uint32_t)esp_timer_get_time();
-        uint64_t tsfAfter = tsfNowUs();
-        spiTotalUs += (tSpi1 - tSpi0);
-        spiCount++;
-
-        uint32_t stampLagUs = (uint32_t)(tSpi1 - tSpi0);
-        s_tsfStampLagUs = stampLagUs;
-        uint64_t tsfMid = tsfBefore + ((tsfAfter - tsfBefore) / 2ULL);
-        uint32_t tsfSpanUs = (uint32_t)(tsfAfter - tsfBefore);
-        s_tsfStampJitterUs = tsfSpanUs;
-        uint32_t isrToSpiLagUs = (monoDrdyUs > 0 && tSpi0 >= monoDrdyUs) ? (tSpi0 - monoDrdyUs) : 0;
-        s_isrToSpiLagUs = isrToSpiLagUs;
-        uint64_t tsf = tsfMid;
-        uint32_t monoNowUs = tSpi1;
-        if (monoDrdyUs > 0 && monoNowUs >= monoDrdyUs) {
-            uint32_t drdyAgeUs = monoNowUs - monoDrdyUs;
-            if (drdyAgeUs <= 5000) {
-                uint64_t tsfNow = tsfAfter;
-                if (tsfNow >= drdyAgeUs) {
-                    tsf = tsfNow - (uint64_t)drdyAgeUs;
-                }
-            }
-        }
-
-        // TSF trigger wait: hold until target TSF timestamp (if SyncTrigger armed)
-        uint64_t tgt = *s_cfg.target_tsf_us;
-        if (tgt != 0) {
-            if (tsf < tgt) {
-                if (!wasWaiting) {
-                    wasWaiting    = true;
-                    waitStartTsf  = tsf;
-                    s_lastWaitLogUs = tsf;
-                    Serial.printf("[SYNC-WAIT] begin: tsf=%llu tgt=%llu delta=%.1f ms\n",
-                        (unsigned long long)tsf, (unsigned long long)tgt,
-                        (double)((int64_t)tgt - (int64_t)tsf) / 1000.0);
-                } else if (tsf - s_lastWaitLogUs >= 500000ULL) {
-                    s_lastWaitLogUs = tsf;
-                    Serial.printf("[SYNC-WAIT] tsf=%llu rem=%.1f ms\n",
-                        (unsigned long long)tsf,
-                        (double)((int64_t)tgt - (int64_t)tsf) / 1000.0);
-                }
-                cnt = 0;
-                continue;
-            }
-            // Target TSF reached
-            wasWaiting = false;
-            *s_cfg.target_tsf_us = 0;
-        } else if (wasWaiting) {
-            wasWaiting = false;
-        }
-
-        s_bufs[ab][cnt].x = acc.x;
-        s_bufs[ab][cnt].y = acc.y;
-        s_bufs[ab][cnt].z = acc.z;
-        s_bufs[ab][cnt].tsf_us = tsf;
-        cnt++;
-
-        if (cnt >= DSP_WINDOW_SAMPLES) {
-            int readyBuf = ab;
-            ab  = (ab + 1) % kSampleBufCount;
+        bool resync = !valid || fabs(err) > 5000.0 || outliers > 400;
+        if (resync) {
+            s_clockResyncs += valid;
+            valid = true;
+            n0 = last;
+            t0 = measured;
+            age = 0;
+            outliers = 0;
             cnt = 0;
-
-            // Reset counters for the next buffer slot BEFORE publishing g_active_ab
-            // so lsmTask on Core 0 never observes stale counts on the new slot.
-            s_lsmCnt[ab] = 0;
-            s_emgCnt[ab] = 0;
-            g_active_ab = ab;
-
-            s_spiRuntimeUs = spiCount > 0 ? (spiTotalUs / spiCount) : 0;
-            spiTotalUs = 0;
-            spiCount = 0;
-            if (xQueueSend(s_ready_queue, &readyBuf, 0) != pdTRUE) {
-                int droppedBuf = 0;
-                if (xQueueReceive(s_ready_queue, &droppedBuf, 0) == pdTRUE) {
-                    s_staleDropTotal++;
-                    if (xQueueSend(s_ready_queue, &readyBuf, 0) == pdTRUE) {
-                        continue;
-                    }
-                }
-                s_bufOverruns++;
-            }
+        } else if (age > 5.0 && fabs(err) > 120.0) {
+            outliers++;  // a DRDY arrived between the two reads, or the ISR was late
+        } else if (last > n0) {
+            outliers = 0;
+            double frames = (double)(last - n0);
+            double dt = frames * T * 1e-6;
+            age += dt;
+            double bw = age < 5.0 ? 1.0 : 0.1;  // Hz
+            double w = 2.0 * M_PI * bw * dt;
+            t0 = t0 + frames * T + 1.414 * w * err;
+            T += w * w * err / frames;
+            T = fmin(fmax(T, 240.0), 260.0);
+            n0 = last;
+            s_clockErrUs = s_clockErrUs + 0.01f * ((float)fabs(err) - s_clockErrUs);
+            s_sampleRate = (float)(1e6 / T);
         }
     }
 }
@@ -516,4 +561,11 @@ void dspTaskStart(const DspTaskConfig& cfg) {
     xTaskCreatePinnedToCore(lsmTask, "lsmTask", 4096, NULL, 3, NULL, 0);
     xTaskCreatePinnedToCore(sensorTask, "sensorTask", 4096, nullptr, 5, nullptr, 1);
     xTaskCreatePinnedToCore(dspTask,    "dspTask",    12288, nullptr, 4, nullptr, 1);
+}
+
+String dspStatus() {
+    char line[120];
+    snprintf(line, sizeof(line), "fs=%.2f clock_err=%.1fus resync=%u fifo_over=%u pkts=%u",
+             s_sampleRate, s_clockErrUs, (unsigned)s_clockResyncs, (unsigned)s_fifoOverflows, (unsigned)s_pktsTotal);
+    return String(line);
 }
