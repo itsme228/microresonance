@@ -111,3 +111,28 @@ func (a *Analyzer) Drive() Drive {
 	defer a.mu.Unlock()
 	return a.drive
 }
+
+// Vec3 — вещественный вектор по трём осям, g.
+type Vec3 [3]float64
+
+const (
+	dcSpan    = 12   // окон (~0.36 с)
+	dcAverage = 4    // окон в каждом из сравниваемых краёв: гасит вибрацию излучателя
+	accelStep = 0.03 // g: изменение наклона или ускорение, считающееся движением
+)
+
+// accelMoved сравнивает среднее ускорение в начале и в конце отрезка.
+func accelMoved(dc []Vec3) bool {
+	if len(dc) < dcSpan {
+		return false
+	}
+	sum := 0.0
+	for ax := 0; ax < 3; ax++ {
+		d := 0.0
+		for i := 0; i < dcAverage; i++ {
+			d += (dc[len(dc)-1-i][ax] - dc[i][ax]) / dcAverage
+		}
+		sum += d * d
+	}
+	return sum > accelStep*accelStep
+}

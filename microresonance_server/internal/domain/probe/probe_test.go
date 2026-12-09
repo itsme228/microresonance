@@ -3,7 +3,6 @@ package probe
 import (
 	"math"
 	"math/cmplx"
-	"math/cmplx"
 	"math/rand"
 	"testing"
 	"time"
@@ -179,5 +178,45 @@ func TestPhaseChangeWithMotionIsNotDrift(t *testing.T) {
 	}
 	if s := LockStates(h, 8); s[220] != LockMove || s[270] != LockMove || s[299] != LockDrift {
 		t.Errorf("moving: during %d tail %d after %d", s[220], s[270], s[299])
+	}
+}
+
+// Акселерометр тоже считается: наклон одного датчика помечает движением и соседний,
+// а вибрация излучателя в неподвижном состоянии — нет.
+func TestAccelerometerMotionOnEitherSensor(t *testing.T) {
+	a := New()
+	a.SetDriveFunc(func() Drive { return Drive{Tones: []float64{266.7}} })
+	push := func(id uint8, w int, tilt float64) {
+		x, y, z := make([]float64, 120), make([]float64, 120), make([]float64, 120)
+		for k := range z {
+			sec := 10 + float64(w)*0.03 + float64(k)/4000
+			x[k] = tilt
+			z[k] = 1 + 0.4*math.Sin(2*math.Pi*266.7*sec)
+		}
+		a.Push(id, x, y, z, uint64(10e6+float64(w)*30000), 0, time.Unix(100, 0).Add(time.Duration(w)*30*time.Millisecond))
+	}
+	moving := func(id uint8) int {
+		_, h := a.History(id)
+		n := 0
+		for _, p := range h {
+			if p.Moving {
+				n++
+			}
+		}
+		return n
+	}
+	for w := 0; w < 60; w++ {
+		push(3, w, 0)
+		push(4, w, 0)
+	}
+	if moving(3) != 0 || moving(4) != 0 {
+		t.Fatalf("still but moving: %d %d", moving(3), moving(4))
+	}
+	for w := 60; w < 80; w++ {
+		push(3, w, 0.01*float64(w-59)) // наклоняется только третий
+		push(4, w, 0)
+	}
+	if moving(3) == 0 || moving(4) == 0 {
+		t.Fatalf("motion missed: %d %d", moving(3), moving(4))
 	}
 }

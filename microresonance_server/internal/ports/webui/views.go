@@ -31,6 +31,7 @@ func (s *server) dynamics(w http.ResponseWriter, r *http.Request) {
 	freq, points := s.an.History(sensorID(r))
 	var mag, phase [3][]float64
 	gyro, emg := []float64{}, []float64{}
+	moving := []bool{}
 	for i := len(points) % 2; i < len(points); i += 2 {
 		p := points[i]
 		for ax := 0; ax < 3; ax++ {
@@ -38,13 +39,14 @@ func (s *server) dynamics(w http.ResponseWriter, r *http.Request) {
 			phase[ax] = append(phase[ax], cmplx.Phase(p.Z[ax])*180/math.Pi)
 		}
 		gyro, emg = append(gyro, p.Gyro), append(emg, p.EMG)
+		moving = append(moving, p.Moving)
 	}
 	lock := []int{}
 	states := probe.LockStates(points, probe.TrendBlock(s.an.Drive()))
 	for i := len(points) % 2; i < len(states); i += 2 {
 		lock = append(lock, states[i])
 	}
-	writeJSON(w, map[string]any{"freq": freq, "mag": mag, "phase": phase, "gyro": gyro, "emg": emg, "lock": lock})
+	writeJSON(w, map[string]any{"freq": freq, "mag": mag, "phase": phase, "gyro": gyro, "emg": emg, "lock": lock, "moving": moving})
 }
 
 type bandView struct {

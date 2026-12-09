@@ -71,7 +71,8 @@ type sensorState struct {
 	lost    []time.Time
 	hist    []HistPoint
 	emg     float64
-	moving  bool
+	moving  bool   // по гироскопу
+	dc      []Vec3 // постоянная составляющая последних окон: наклон и ускорения
 
 	sweepAcc []Vec
 	sweepN   []int
@@ -85,6 +86,7 @@ type Analyzer struct {
 	key     string
 	sensors map[uint8]*sensorState
 	tx      TxStatus
+	moved   time.Time // когда любой из датчиков последний раз двигался
 }
 
 // Default — анализатор, который наполняет приёмник UDP.
@@ -190,6 +192,7 @@ func (a *Analyzer) Push(id uint8, x, y, z []float64, tsfUs uint64, gyro float64,
 
 	w := window{gyro: gyro}
 	var v [3][]float64
+	var dc Vec3
 	for ax, src := range [][]float64{x, y, z} {
 		m := 0.0
 		for _, val := range src {
@@ -197,6 +200,7 @@ func (a *Analyzer) Push(id uint8, x, y, z []float64, tsfUs uint64, gyro float64,
 			w.peak = math.Max(w.peak, math.Abs(val))
 		}
 		m /= float64(n)
+		dc[ax] = m
 		v[ax] = make([]float64, n)
 		for k, val := range src {
 			v[ax][k] = val - m
@@ -217,7 +221,14 @@ func (a *Analyzer) Push(id uint8, x, y, z []float64, tsfUs uint64, gyro float64,
 			w.noise = append(w.noise, lockin(&v, t0, dt, noiseFreq(f, a.drive.Tones)))
 		}
 	}
-	h := HistPoint{Gyro: gyro, EMG: s.emg, Moving: s.moving}
+	// тело общее: движение любого датчика объясняет изменения фазы и на остальных
+	if s.dc = append(s.dc, dc); len(s.dc) > dcSpan {
+		s.dc = s.dc[1:]
+	}
+	if s.moving || accelMoved(s.dc) {
+		a.moved = now
+	}
+	h := HistPoint{Gyro: gyro, EMG: s.emg, Moving: !a.moved.IsZero() && now.Sub(a.moved) < 150*time.Millisecond}
 	if len(w.z) > 0 {
 		h.Z, h.Noise = w.z[0], w.noise[0]
 	}
