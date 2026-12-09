@@ -271,16 +271,20 @@ func (s *server) live(w http.ResponseWriter, _ *http.Request) {
 	p := s.store.GetProtocol()
 	sensors := s.an.Snapshot(now)
 	classes := map[string]classView{}
+	poses := map[string]string{} // недавние смены позы по гироскопу
 	for _, st := range sensors {
 		c := s.classView(st.ID, now)
 		if st.Lock == probe.LockNone || st.AgeMs > 1000 {
 			c.Lift, c.Press = 0, 0 // без сигнала курок не должен нажиматься
 		}
 		classes[strconv.Itoa(int(st.ID))] = c
+		if p := motion.Default.NewPose(st.ID, now, 4*time.Second); p != "" {
+			poses[strconv.Itoa(int(st.ID))] = p
+		}
 	}
 	out := map[string]any{
 		"drive": driveMsg{Preset: p.Preset, Tones: p.Tones, ChirpF0: p.ChirpF0, ChirpF1: p.ChirpF1, ChirpMs: p.ChirpMs, Stop: p.PanicStop},
-		"tx":    s.an.Tx(now), "sensors": sensors, "class": classes,
+		"tx":    s.an.Tx(now), "sensors": sensors, "class": classes, "newPose": poses,
 		"focus": s.focus.view(), "dump": rawdump.Default.Status(now),
 	}
 	if p.Preset == "chirp" {

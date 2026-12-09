@@ -25,7 +25,7 @@ function plot(card, key, title, height, legend = '') {
 const plotOf = (card, key) => $(`[data-key="${key}"]`, card);
 
 // несколько рядов в общем масштабе; wrap — не соединять скачок через ±180°
-const LOCK_BG = ['#D95C5C33', '#E98A2B33', null];
+const LOCK_BG = ['#D95C5C33', '#E98A2B55', null, '#6FB7FF2e', '#B39EF140']; // нет, уход, захват, движение, реакция
 function series(box, data, {symmetric = false, range = null, wrap = false, lock = null, hideLost = false, fmt = v => v.toFixed(2), colors = AXC} = {}) {
   const [g, w, h] = prepare($('canvas', box));
   const all = data.flat();
@@ -36,7 +36,7 @@ function series(box, data, {symmetric = false, range = null, wrap = false, lock 
   if (hi - lo < 1e-9) hi = lo + 1e-9;
   $('.scale', box).textContent = `${fmt(lo)} … ${fmt(hi)}`;
   const y = v => h - 3 - (v - lo) / (hi - lo) * (h - 6);
-  // фон: красный — сигнала нет, оранжевый — фаза плывёт
+  // фон: красный — нет сигнала, оранжевый — уход, голубой — движение, сиреневый — реакция
   if (lock) lock.forEach((s, k) => {
     if (!LOCK_BG[s]) return;
     g.fillStyle = LOCK_BG[s];
@@ -124,6 +124,9 @@ async function drawDyn(id) {
       el('button', {class: 'btn small', onclick: tarePhase}, 'Ноль фазы (Z)'),
       el('button', {class: 'btn small', onclick: () => delete tare[id]}, 'Сбросить ноль')));
     c.append(el('div', {class: 'lock'}));
+    const key = el('p', {class: 'muted'});
+    key.innerHTML = 'фон графиков: <span class="bad">нет сигнала</span> · <span class="warn">уход</span> · <span class="blue">движение</span> · <span class="violet">реакция без движения</span>';
+    c.append(key);
     plot(c, 'mag', 'Амплитуда, g', 110, legendXYZ(AXES));
     plot(c, 'phase', 'Фаза, °', 110, legendXYZ(AXES));
     plot(c, 'dphi', 'Разность фаз, °', 110, legendXYZ(['X−Y', 'Y−Z', 'Z−X']));
@@ -137,7 +140,7 @@ async function drawDyn(id) {
   if (s) {
     const [cls, text] = lockInfo(s);
     badge.className = 'lock ' + cls;
-    badge.textContent = text;
+    badge.textContent = text + (cls === 'pose' ? `: ${live.newPose[id]}` : '');
   }
   if (!has) return;
   const zero = tare[id] || [0, 0, 0];

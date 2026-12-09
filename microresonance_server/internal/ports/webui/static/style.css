@@ -86,3 +86,7 @@ canvas { width: 100%; display: block; }
 .lock.bad { background: var(--danger); color: #fff; }
 .lock.warn { background: #e98a2b33; color: var(--alert); }
 .lock.off { background: var(--input); color: var(--muted); }
+.blue { color: #6FB7FF; } .violet { color: var(--violet); }
+.chip.move::before { background: #6FB7FF; } .chip.react::before, .chip.pose::before { background: var(--violet); }
+.lock.move { background: #6fb7ff33; color: #6FB7FF; }
+.lock.react, .lock.pose { background: #b39ef133; color: var(--violet); }

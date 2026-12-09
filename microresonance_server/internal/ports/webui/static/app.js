@@ -267,7 +267,7 @@ function drawSensor(s) {
   alarm.textContent = s.clip ? 'ПЕРЕГРУЗКА датчика: убавь громкость, цифры недостоверны' : 'Датчик молчит';
   const [cls, text] = lockInfo(s), badge = $('.lock', card);
   badge.className = 'lock ' + cls;
-  badge.textContent = text + (cls === 'off' || s.ageMs > 1000 ? '' : ` · ${s.lockSec >= 29 ? '30+' : s.lockSec.toFixed(0)} с${s.losses ? ' · пропадал ' + s.losses + ' раз за 30 с' : ''}`);
+  badge.textContent = text + (cls === 'pose' ? `: ${live.newPose[s.id]}` : '') + (cls === 'off' || cls === 'pose' || s.ageMs > 1000 ? '' : ` · ${s.lockSec >= 29 ? '30+' : s.lockSec.toFixed(0)} с${s.losses ? ' · пропадал ' + s.losses + ' раз за 30 с' : ''}`);
   let html = '';
   const t = s.tones[0];
   if (t && (s.tones.length === 1 || s.am)) {
@@ -388,7 +388,9 @@ function lockInfo(s) {
   if (s.ageMs > 1000) return ['bad', 'нет данных'];
   if (live.drive.stop) return ['off', 'излучатель остановлен'];
   if (s.lock < 0) return ['off', 'свип'];
-  return [['bad', 'НЕТ СИГНАЛА'], ['warn', 'фаза плывёт'], ['', 'захват']][s.lock];
+  if (s.lock === 0) return ['bad', 'НЕТ СИГНАЛА'];
+  if (live.newPose[s.id]) return ['pose', 'смена позы'];
+  return {1: ['warn', 'фаза уходит'], 2: ['', 'захват'], 3: ['move', 'движение'], 4: ['react', 'реакция']}[s.lock];
 }
 
 function chips() {

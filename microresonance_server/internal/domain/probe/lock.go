@@ -9,13 +9,17 @@ import (
 const (
 	LockOff   = -1 // оценивать нечего
 	LockNone  = 0  // сигнала нет: в фазе случайные числа
-	LockDrift = 1  // сигнал есть, но фаза меняется (движение или уход)
+	LockDrift = 1  // фаза долго ползёт в одну сторону, а датчик неподвижен: уход
 	LockOK    = 2
+	LockMove  = 3 // фаза меняется вместе с движением по гироскопу
+	LockReact = 4 // фаза коротко изменилась без движения: например, напряглась мышца
 )
 
 const (
 	lockMinSNR  = 15.0 // дБ за один отрезок; у чистого шума около 0
 	lockMaxStep = 5.0  // град между соседними отрезками по ~0.25 с
+	moveTail    = 50   // окон (~1.5 с) после движения тело ещё «успокаивается»
+	driftSpan   = 100  // окон (~3 с) непрерывного изменения, чтобы назвать это уходом
 )
 
 func blockMean(h []HistPoint, noise bool) Vec {
@@ -41,7 +45,12 @@ func blockMean(h []HistPoint, noise bool) Vec {
 // LockStates оценивает каждое окно истории по отрезку из blk окон, который им кончается.
 func LockStates(h []HistPoint, blk int) []int {
 	out := make([]int, len(h))
+	turn := make([]int, len(h)) // куда ушла фаза: +1, −1 или 0, если стоит
+	lastMove := -moveTail - 1
 	for i := range h {
+		if h[i].Moving {
+			lastMove = i
+		}
 		if i+1 < blk {
 			continue // LockNone, пока не накопился отрезок
 		}
@@ -57,15 +66,40 @@ func LockStates(h []HistPoint, blk int) []int {
 			continue
 		}
 		out[i] = LockOK
-		if i+1 >= 2*blk {
-			ax := cur.Dominant()
-			prev := blockMean(h[i+1-2*blk:i+1-blk], false)[ax]
-			if math.Abs(cmplx.Phase(cur[ax]*cmplx.Conj(prev)))*180/math.Pi > lockMaxStep {
-				out[i] = LockDrift
-			}
+		if i+1 < 2*blk {
+			continue
+		}
+		ax := cur.Dominant()
+		prev := blockMean(h[i+1-2*blk:i+1-blk], false)[ax]
+		step := cmplx.Phase(cur[ax]*cmplx.Conj(prev)) * 180 / math.Pi
+		if math.Abs(step) <= lockMaxStep {
+			continue
+		}
+		turn[i] = 1
+		if step < 0 {
+			turn[i] = -1
+		}
+		switch {
+		case i-lastMove <= moveTail:
+			out[i] = LockMove
+		case steady(turn[max(0, i+1-driftSpan):i+1], turn[i]):
+			out[i] = LockDrift
+		default:
+			out[i] = LockReact
 		}
 	}
 	return out
+}
+
+// steady — почти весь отрезок фаза шла в одну и ту же сторону.
+func steady(turn []int, dir int) bool {
+	same := 0
+	for _, t := range turn {
+		if t == dir {
+			same++
+		}
+	}
+	return len(turn) == driftSpan && same*10 >= driftSpan*8
 }
 
 // TrendBlock — длина отрезка для опорного тона при таком излучении.

@@ -508,3 +508,27 @@ func (t *Tracker) IMULog(line string, now time.Time) {
 		s.walk = nil
 	}
 }
+
+// Moving — вращается ли датчик сейчас (или событие движения ещё не закрыто).
+func (t *Tracker) Moving(id uint8) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	s := t.sensors[id]
+	return s != nil && (s.open != nil || s.rate > stopDps)
+}
+
+// NewPose возвращает «откуда → куда», если поза сменилась не раньше чем since назад.
+func (t *Tracker) NewPose(id uint8, now time.Time, since time.Duration) string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for i := len(t.events) - 1; i >= 0; i-- {
+		e := t.events[i]
+		if now.UnixMilli()-e.Time > since.Milliseconds() {
+			break
+		}
+		if e.Sensor == id && e.Kind == "pose" {
+			return e.From + " → " + e.To
+		}
+	}
+	return ""
+}

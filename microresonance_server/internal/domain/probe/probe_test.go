@@ -3,6 +3,7 @@ package probe
 import (
 	"math"
 	"math/cmplx"
+	"math/cmplx"
 	"math/rand"
 	"testing"
 	"time"
@@ -157,8 +158,26 @@ func TestLockStateFollowsSignal(t *testing.T) {
 	if s := state(266.7, 0); s.Lock != LockNone {
 		t.Errorf("noise only: lock %d", s.Lock)
 	}
-	// 0.2 Гц мимо опорной — это 72 °/с
+	// 0.2 Гц мимо опорной — это 72 °/с без остановки
 	if s := state(266.9, 0.05); s.Lock != LockDrift {
 		t.Errorf("rotating phase: lock %d", s.Lock)
+	}
+}
+
+// Одно и то же вращение фазы — это уход в покое и реакция, если датчик движется.
+func TestPhaseChangeWithMotionIsNotDrift(t *testing.T) {
+	h := make([]HistPoint, 300)
+	for i := range h {
+		z := cmplx.Rect(0.05, float64(i)*0.04) // ~76 °/с
+		h[i] = HistPoint{Z: Vec{0, 0, z}, Noise: Vec{0, 0, 1e-5}}
+	}
+	if s := LockStates(h, 8); s[40] != LockReact || s[299] != LockDrift {
+		t.Errorf("still: early %d late %d", s[40], s[299])
+	}
+	for i := 200; i < 240; i++ {
+		h[i].Moving = true
+	}
+	if s := LockStates(h, 8); s[220] != LockMove || s[270] != LockMove || s[299] != LockDrift {
+		t.Errorf("moving: during %d tail %d after %d", s[220], s[270], s[299])
 	}
 }

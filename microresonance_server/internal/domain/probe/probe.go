@@ -71,6 +71,7 @@ type sensorState struct {
 	lost    []time.Time
 	hist    []HistPoint
 	emg     float64
+	moving  bool
 
 	sweepAcc []Vec
 	sweepN   []int
@@ -216,7 +217,7 @@ func (a *Analyzer) Push(id uint8, x, y, z []float64, tsfUs uint64, gyro float64,
 			w.noise = append(w.noise, lockin(&v, t0, dt, noiseFreq(f, a.drive.Tones)))
 		}
 	}
-	h := HistPoint{Gyro: gyro, EMG: s.emg}
+	h := HistPoint{Gyro: gyro, EMG: s.emg, Moving: s.moving}
 	if len(w.z) > 0 {
 		h.Z, h.Noise = w.z[0], w.noise[0]
 	}
@@ -340,7 +341,7 @@ type SensorStat struct {
 	Trace  []float64  `json:"trace"` // амплитуда первого тона по окнам: видны биения
 
 	// захват опорного тона прямо сейчас (последние ~0.25 с)
-	Lock    int     `json:"lock"`    // LockNone, LockDrift, LockOK или LockOff (нет тона: свип)
+	Lock    int     `json:"lock"`    // одно из Lock…; LockOff — нет тона (свип)
 	LockSec float64 `json:"lockSec"` // сколько секунд в этом состоянии
 	Losses  int     `json:"losses"`  // сколько раз сигнал пропадал за историю (~30 с)
 }

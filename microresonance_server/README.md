@@ -43,8 +43,10 @@ arbitrary point inside the body, and phase has little effect when one path is mu
 than the other.
 
 The header chip of the emitter only means the board answers and its clock is synchronised.
-Whether the wave arrives is shown per sensor: **lock** (signal well above noise, phase steady),
-**phase drifting** (signal present, phase moving: body movement or drift) or **no signal**.
+Whether the wave arrives is shown per sensor: **no signal**; **lock** (signal well above noise,
+phase steady); **movement** (phase changes together with gyroscope motion) and **pose change**;
+**reaction** (a short phase change with a still sensor, e.g. a muscle tensing); **drift** (the
+phase keeps moving one way for over 3 s with a still sensor, the only alarm of these).
 The Dynamics plots are shaded accordingly and do not draw the phase of noise; pedal triggers
 are forced to zero without a signal.
 

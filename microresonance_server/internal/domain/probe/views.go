@@ -7,7 +7,17 @@ type HistPoint struct {
 	Z     Vec
 	Noise Vec // то же на пустой частоте рядом
 	Gyro  float64
+	Moving bool // гироскоп видит движение
 	EMG   float64 // СКО в отсчётах АЦП; 0 — датчика нет
+}
+
+// MarkMoving запоминает, движется ли датчик, для следующего окна истории.
+func (a *Analyzer) MarkMoving(id uint8, moving bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if s := a.sensors[id]; s != nil {
+		s.moving = moving
+	}
 }
 
 // PushEMG запоминает размах sEMG последнего пакета.
