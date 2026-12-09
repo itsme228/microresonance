@@ -395,10 +395,11 @@ function chips() {
   const tx = live.tx, items = [];
   const txOk = tx.ageMs >= 0 && tx.ageMs < 6000;
   // это только связь и часы платы: доходит ли волна, показывают чипы датчиков
-  items.push([txOk ? (tx.lock ? 'off' : 'warn') : 'bad', txOk ? `плата излучателя · часы ${tx.lock ? '±' + tx.errUs.toFixed(0) + ' мкс' : 'ловит'}` : 'плата излучателя не отвечает']);
+  items.push([txOk ? (tx.lock ? 'off' : 'warn') : 'bad', txOk ? `часы ${tx.lock ? '±' + tx.errUs.toFixed(0) + ' мкс' : 'ловит'}` : 'излучатель молчит']);
   for (const s of live.sensors) {
     const [cls, text] = lockInfo(s);
-    items.push([s.clip && !cls ? 'warn' : cls, `${NAMES[s.id] || '#' + s.id}: ${text}${s.clip ? ' · перегруз' : ''}`]);
+    const short = {3: 'П', 4: 'Л'}[s.id] || '#' + s.id; // правая и левая нога
+    items.push([s.clip && !cls ? 'warn' : cls, `${short}: ${text === 'излучатель остановлен' ? 'стоп' : text}${s.clip ? ' · перегруз' : ''}`]);
   }
   if (!live.sensors.length) items.push(['bad', 'датчики молчат']);
   $('#chips').innerHTML = items.map(([c, t]) => `<span class="chip ${c}">${t}</span>`).join('');
