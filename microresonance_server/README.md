@@ -42,6 +42,12 @@ measures the result. It steers only to places where a sensor is. It cannot focus
 arbitrary point inside the body, and phase has little effect when one path is much weaker
 than the other.
 
+The header chip of the emitter only means the board answers and its clock is synchronised.
+Whether the wave arrives is shown per sensor: **lock** (signal well above noise, phase steady),
+**phase drifting** (signal present, phase moving: body movement or drift) or **no signal**.
+The Dynamics plots are shaded accordingly and do not draw the phase of noise; pedal triggers
+are forced to zero without a signal.
+
 ## Signal screens
 
 Ported from the old window, one column per sensor: **Signal** (oscillogram, spectrum and a

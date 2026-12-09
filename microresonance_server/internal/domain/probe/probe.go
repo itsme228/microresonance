@@ -218,7 +218,7 @@ func (a *Analyzer) Push(id uint8, x, y, z []float64, tsfUs uint64, gyro float64,
 	}
 	h := HistPoint{Gyro: gyro, EMG: s.emg}
 	if len(w.z) > 0 {
-		h.Z = w.z[0]
+		h.Z, h.Noise = w.z[0], w.noise[0]
 	}
 	s.hist = append(s.hist, h)
 	if len(s.hist) > histLen {
@@ -338,6 +338,11 @@ type SensorStat struct {
 	Tones  []ToneStat `json:"tones"`
 	AM     *AMStat    `json:"am,omitempty"`
 	Trace  []float64  `json:"trace"` // амплитуда первого тона по окнам: видны биения
+
+	// захват опорного тона прямо сейчас (последние ~0.25 с)
+	Lock    int     `json:"lock"`    // LockNone, LockDrift, LockOK или LockOff (нет тона: свип)
+	LockSec float64 `json:"lockSec"` // сколько секунд в этом состоянии
+	Losses  int     `json:"losses"`  // сколько раз сигнал пропадал за историю (~30 с)
 }
 
 func (a *Analyzer) stat(id uint8, s *sensorState, now time.Time) SensorStat {
@@ -348,8 +353,21 @@ func (a *Analyzer) stat(id uint8, s *sensorState, now time.Time) SensorStat {
 		st.Motion += w.gyro / float64(len(recent))
 	}
 	st.Clip = st.Peak >= ClipLevel
+	st.Lock = LockOff
 	if a.drive.Chirp {
 		return st
+	}
+	if states := LockStates(s.hist, trendBlock(0, a.drive.Tones)); len(states) > 0 {
+		last := len(states) - 1
+		st.Lock = states[last]
+		for i := last; i >= 0 && states[i] == st.Lock; i-- {
+			st.LockSec += 120 / s.rate
+		}
+		for i := 1; i < len(states); i++ {
+			if states[i] == LockNone && states[i-1] != LockNone {
+				st.Losses++
+			}
+		}
 	}
 	for t, f := range a.drive.Tones {
 		m := meanVec(recent, t, false)

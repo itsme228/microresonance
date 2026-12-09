@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"time"
 
+	"server/internal/domain/probe"
 	"server/internal/domain/signal"
 )
 
@@ -38,7 +39,12 @@ func (s *server) dynamics(w http.ResponseWriter, r *http.Request) {
 		}
 		gyro, emg = append(gyro, p.Gyro), append(emg, p.EMG)
 	}
-	writeJSON(w, map[string]any{"freq": freq, "mag": mag, "phase": phase, "gyro": gyro, "emg": emg})
+	lock := []int{}
+	states := probe.LockStates(points, probe.TrendBlock(s.an.Drive()))
+	for i := len(points) % 2; i < len(states); i += 2 {
+		lock = append(lock, states[i])
+	}
+	writeJSON(w, map[string]any{"freq": freq, "mag": mag, "phase": phase, "gyro": gyro, "emg": emg, "lock": lock})
 }
 
 type bandView struct {

@@ -4,9 +4,10 @@ import "math"
 
 // HistPoint — одно окно истории: опорный (первый) тон, движение и sEMG.
 type HistPoint struct {
-	Z    Vec
-	Gyro float64
-	EMG  float64 // СКО в отсчётах АЦП; 0 — датчика нет
+	Z     Vec
+	Noise Vec // то же на пустой частоте рядом
+	Gyro  float64
+	EMG   float64 // СКО в отсчётах АЦП; 0 — датчика нет
 }
 
 // PushEMG запоминает размах sEMG последнего пакета.

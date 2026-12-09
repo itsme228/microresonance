@@ -79,3 +79,10 @@ canvas { width: 100%; display: block; }
 .plot > span { display: flex; justify-content: space-between; font-size: 12px; color: var(--soft); margin-bottom: 2px; }
 .plot canvas { background: var(--input); border-radius: 6px; }
 .orbits { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 10px; }
+.chip.off::before { background: var(--muted); }
+.chip.bad { border-color: var(--danger); background: #d95c5c33; color: var(--text); }
+.chip.warn { border-color: var(--alert); }
+.lock { margin-top: 8px; border-radius: 8px; padding: 6px 12px; font-weight: 700; background: #c4e77a22; color: var(--cta); }
+.lock.bad { background: var(--danger); color: #fff; }
+.lock.warn { background: #e98a2b33; color: var(--alert); }
+.lock.off { background: var(--input); color: var(--muted); }

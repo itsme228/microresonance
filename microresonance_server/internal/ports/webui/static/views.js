@@ -25,7 +25,8 @@ function plot(card, key, title, height, legend = '') {
 const plotOf = (card, key) => $(`[data-key="${key}"]`, card);
 
 // несколько рядов в общем масштабе; wrap — не соединять скачок через ±180°
-function series(box, data, {symmetric = false, range = null, wrap = false, fmt = v => v.toFixed(2), colors = AXC} = {}) {
+const LOCK_BG = ['#D95C5C33', '#E98A2B33', null];
+function series(box, data, {symmetric = false, range = null, wrap = false, lock = null, hideLost = false, fmt = v => v.toFixed(2), colors = AXC} = {}) {
   const [g, w, h] = prepare($('canvas', box));
   const all = data.flat();
   if (!all.length) return;
@@ -35,12 +36,20 @@ function series(box, data, {symmetric = false, range = null, wrap = false, fmt =
   if (hi - lo < 1e-9) hi = lo + 1e-9;
   $('.scale', box).textContent = `${fmt(lo)} … ${fmt(hi)}`;
   const y = v => h - 3 - (v - lo) / (hi - lo) * (h - 6);
+  // фон: красный — сигнала нет, оранжевый — фаза плывёт
+  if (lock) lock.forEach((s, k) => {
+    if (!LOCK_BG[s]) return;
+    g.fillStyle = LOCK_BG[s];
+    g.fillRect(k / lock.length * w, 0, w / lock.length + 0.6, h);
+  });
   line(g, [[0, y((lo + hi) / 2)], [w, y((lo + hi) / 2)]], '#292D27', 1);
   data.forEach((row, i) => {
     g.beginPath();
     row.forEach((v, k) => {
       const x = row.length > 1 ? k / (row.length - 1) * w : 0;
-      if (!k || (wrap && Math.abs(v - row[k - 1]) > 180)) g.moveTo(x, y(v));
+      const lost = hideLost && lock && lock[k] === 0; // фазу шума не рисуем
+      if (lost) return;
+      if (!k || (wrap && Math.abs(v - row[k - 1]) > 180) || (hideLost && lock && lock[k - 1] === 0)) g.moveTo(x, y(v));
       else g.lineTo(x, y(v));
     });
     g.strokeStyle = colors[i]; g.lineWidth = 1.2; g.stroke();
@@ -114,6 +123,7 @@ async function drawDyn(id) {
     c.append(el('div', {class: 'row plot'},
       el('button', {class: 'btn small', onclick: tarePhase}, 'Ноль фазы (Z)'),
       el('button', {class: 'btn small', onclick: () => delete tare[id]}, 'Сбросить ноль')));
+    c.append(el('div', {class: 'lock'}));
     plot(c, 'mag', 'Амплитуда, g', 110, legendXYZ(AXES));
     plot(c, 'phase', 'Фаза, °', 110, legendXYZ(AXES));
     plot(c, 'dphi', 'Разность фаз, °', 110, legendXYZ(['X−Y', 'Y−Z', 'Z−X']));
@@ -123,13 +133,19 @@ async function drawDyn(id) {
   });
   const has = d.mag[0] && d.mag[0].length;
   card.querySelector('.info').textContent = has ? `опорный тон ${d.freq} Гц · ~30 с` : 'нужен режим с тоном (не свип)';
+  const s = live.sensors.find(x => x.id === id), badge = $('.lock', card);
+  if (s) {
+    const [cls, text] = lockInfo(s);
+    badge.className = 'lock ' + cls;
+    badge.textContent = text;
+  }
   if (!has) return;
   const zero = tare[id] || [0, 0, 0];
   const phase = d.phase.map((r, i) => r.map(v => wrapDeg(v - zero[i])));
   const diff = [[0, 1], [1, 2], [2, 0]].map(([a, b]) => d.phase[a].map((v, k) => wrapDeg(v - d.phase[b][k] - (zero[a] - zero[b]))));
-  series(plotOf(card, 'mag'), d.mag, {fmt: v => v.toFixed(3)});
-  series(plotOf(card, 'phase'), phase, {range: [-180, 180], wrap: true, fmt: v => v.toFixed(0)});
-  series(plotOf(card, 'dphi'), diff, {range: [-180, 180], wrap: true, fmt: v => v.toFixed(0)});
+  series(plotOf(card, 'mag'), d.mag, {lock: d.lock, fmt: v => v.toFixed(3)});
+  series(plotOf(card, 'phase'), phase, {range: [-180, 180], wrap: true, lock: d.lock, hideLost: true, fmt: v => v.toFixed(0)});
+  series(plotOf(card, 'dphi'), diff, {range: [-180, 180], wrap: true, lock: d.lock, hideLost: true, fmt: v => v.toFixed(0)});
   series(plotOf(card, 'gyro'), [d.gyro], {range: [0, Math.max(20, ...d.gyro)], colors: ['#E98A2B'], fmt: v => v.toFixed(0)});
   plotOf(card, 'emg').hidden = !d.emg.some(v => v > 0);
   if (!plotOf(card, 'emg').hidden) series(plotOf(card, 'emg'), [d.emg], {colors: ['#B39EF1'], fmt: v => v.toFixed(0)});

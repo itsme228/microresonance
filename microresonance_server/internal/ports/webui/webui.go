@@ -272,7 +272,11 @@ func (s *server) live(w http.ResponseWriter, _ *http.Request) {
 	sensors := s.an.Snapshot(now)
 	classes := map[string]classView{}
 	for _, st := range sensors {
-		classes[strconv.Itoa(int(st.ID))] = s.classView(st.ID, now)
+		c := s.classView(st.ID, now)
+		if st.Lock == probe.LockNone || st.AgeMs > 1000 {
+			c.Lift, c.Press = 0, 0 // без сигнала курок не должен нажиматься
+		}
+		classes[strconv.Itoa(int(st.ID))] = c
 	}
 	out := map[string]any{
 		"drive": driveMsg{Preset: p.Preset, Tones: p.Tones, ChirpF0: p.ChirpF0, ChirpF1: p.ChirpF1, ChirpMs: p.ChirpMs, Stop: p.PanicStop},

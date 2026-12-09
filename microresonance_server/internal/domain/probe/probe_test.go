@@ -142,3 +142,23 @@ func TestCorrelationFindsLag(t *testing.T) {
 		t.Fatalf("lag %v corr %v", lag[best], c[best])
 	}
 }
+
+// Захват есть на тоне, пропадает без сигнала и отличает плывущую фазу.
+func TestLockStateFollowsSignal(t *testing.T) {
+	state := func(freq, amp float64) SensorStat {
+		a := New()
+		a.SetDriveFunc(func() Drive { return Drive{Tones: []float64{266.7}} })
+		feed(a, 4009, 134, map[float64][2]float64{freq: {amp, 0.3}})
+		return a.Snapshot(time.Now())[0]
+	}
+	if s := state(266.7, 0.05); s.Lock != LockOK || s.Losses != 0 {
+		t.Errorf("steady tone: lock %d losses %d", s.Lock, s.Losses)
+	}
+	if s := state(266.7, 0); s.Lock != LockNone {
+		t.Errorf("noise only: lock %d", s.Lock)
+	}
+	// 0.2 Гц мимо опорной — это 72 °/с
+	if s := state(266.9, 0.05); s.Lock != LockDrift {
+		t.Errorf("rotating phase: lock %d", s.Lock)
+	}
+}

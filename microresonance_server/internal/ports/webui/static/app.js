@@ -239,7 +239,7 @@ function sensorCard(id) {
   if (card) return card;
   card = el('div', {class: 'card', id: 's' + id});
   card.innerHTML = `<div class="head"><h2></h2><span class="muted info"></span></div>
-    <div class="alarm" hidden></div><div class="signal"></div><canvas class="trace" height="46"></canvas>
+    <div class="alarm" hidden></div><div class="lock"></div><div class="signal"></div><canvas class="trace" height="46"></canvas>
     <div class="cue" hidden></div>
     <div class="bar pedal lift"><span>ПОДЪЁМ</span><div class="track"><div class="fill"></div></div><b></b></div>
     <div class="bar pedal press"><span>НАЖИМ</span><div class="track"><div class="fill"></div></div><b></b></div>
@@ -265,11 +265,14 @@ function drawSensor(s) {
   const alarm = $('.alarm', card);
   alarm.hidden = !(s.clip || s.ageMs > 1000);
   alarm.textContent = s.clip ? 'ПЕРЕГРУЗКА датчика: убавь громкость, цифры недостоверны' : 'Датчик молчит';
+  const [cls, text] = lockInfo(s), badge = $('.lock', card);
+  badge.className = 'lock ' + cls;
+  badge.textContent = text + (cls === 'off' || s.ageMs > 1000 ? '' : ` · ${s.lockSec >= 29 ? '30+' : s.lockSec.toFixed(0)} с${s.losses ? ' · пропадал ' + s.losses + ' раз за 30 с' : ''}`);
   let html = '';
   const t = s.tones[0];
   if (t && (s.tones.length === 1 || s.am)) {
     const peak = Math.max(...t.axis, 1e-9);
-    const heard = t.snr > 6, or = v => heard ? v : '—'; // без сигнала фаза и уход — случайные числа
+    const heard = s.lock !== 0 && t.snr > 6, or = v => heard ? v : '—'; // без сигнала фаза и уход — случайные числа
     html = `<div class="big-num">${mg(t.amp)} <small>mg на ${t.freq} Гц</small></div><div class="stats">` +
       stat('сигнал/шум', t.snr.toFixed(0) + ' дБ', t.snr > 30 ? 'good' : t.snr > 15 ? 'warn' : 'bad') +
       stat('фаза ' + AXES[t.main], or(t.phase.toFixed(0) + '°')) +
@@ -380,11 +383,23 @@ function drawChart() {
   };
 }
 
+// что с сигналом на датчике: [цвет, слова]
+function lockInfo(s) {
+  if (s.ageMs > 1000) return ['bad', 'нет данных'];
+  if (live.drive.stop) return ['off', 'излучатель остановлен'];
+  if (s.lock < 0) return ['off', 'свип'];
+  return [['bad', 'НЕТ СИГНАЛА'], ['warn', 'фаза плывёт'], ['', 'захват']][s.lock];
+}
+
 function chips() {
   const tx = live.tx, items = [];
   const txOk = tx.ageMs >= 0 && tx.ageMs < 6000;
-  items.push([txOk ? (tx.lock ? '' : 'warn') : 'bad', txOk ? `излучатель · ${tx.lock ? 'синхрон' : 'ловит часы'} ±${tx.errUs.toFixed(0)} мкс` : 'излучатель не отвечает']);
-  for (const s of live.sensors) items.push([s.ageMs > 1000 ? 'bad' : s.clip || s.lost ? 'warn' : '', `#${s.id}${s.clip ? ' перегруз' : ''}`]);
+  // это только связь и часы платы: доходит ли волна, показывают чипы датчиков
+  items.push([txOk ? (tx.lock ? 'off' : 'warn') : 'bad', txOk ? `плата излучателя · часы ${tx.lock ? '±' + tx.errUs.toFixed(0) + ' мкс' : 'ловит'}` : 'плата излучателя не отвечает']);
+  for (const s of live.sensors) {
+    const [cls, text] = lockInfo(s);
+    items.push([s.clip && !cls ? 'warn' : cls, `${NAMES[s.id] || '#' + s.id}: ${text}${s.clip ? ' · перегруз' : ''}`]);
+  }
   if (!live.sensors.length) items.push(['bad', 'датчики молчат']);
   $('#chips').innerHTML = items.map(([c, t]) => `<span class="chip ${c}">${t}</span>`).join('');
 }
