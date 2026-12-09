@@ -1,19 +1,19 @@
 'use strict';
 const $ = (s, el = document) => el.querySelector(s);
-const NAMES = {2: 'датчик 2', 3: 'правая нога', 4: 'левая нога'};
+const NAMES = {2: 'sensor 2', 3: 'right leg', 4: 'left leg'};
 const COLORS = {2: '#B39EF1', 3: '#41E0C3', 4: '#C4E77A'};
 const AXES = ['X', 'Y', 'Z'];
 const mg = g => (g * 1000 >= 100 ? (g * 1000).toFixed(0) : (g * 1000).toFixed(g * 1000 >= 10 ? 1 : 2));
 const color = id => COLORS[id] || '#ddd';
 
 const MODES = {
-  tone:  ['Тон', 'Одна частота. Можно подать на один или оба излучателя и сдвинуть фазу правого.'],
-  mix:   ['Микс', 'Несколько частот сразу. Каждую можно отдать левому, правому или обоим излучателям.'],
-  am:    ['АМ', 'Несущая, громкость которой качается с частотой fm. На приёме видно, насколько глубоко и с какой задержкой качание доходит через тело.'],
-  beat:  ['Биения', 'Левый играет F, правый F + Δ. В теле волны складываются и «пульсируют» с частотой Δ.'],
-  mimo:  ['MIMO', 'Каждый излучатель на своей частоте: каждый датчик видит оба пути одновременно.'],
-  focus: ['Наведение', 'Подбор фазы и громкости двух излучателей так, чтобы усилить или погасить волну там, где стоит датчик.'],
-  sweep: ['Свип', 'Плавный проход по частотам. Кликни по графику, чтобы взять частоту.'],
+  tone:  ['Tone', 'One frequency on one or both exciters, with a phase shift on the right one.'],
+  mix:   ['Mix', 'Several frequencies at once, each on the left, right or both exciters.'],
+  am:    ['AM', 'A carrier whose level swings at fm. The sensors show how deep and how late that swing arrives through the body.'],
+  beat:  ['Beats', 'Left plays F, right F + Δ. The waves add up in the body and pulse at Δ.'],
+  mimo:  ['MIMO', 'A frequency per exciter: every sensor sees both paths at once.'],
+  focus: ['Aim', 'Finds the phase and levels of the two exciters that boost or cancel the wave where a sensor is.'],
+  sweep: ['Sweep', 'A smooth pass through frequencies. Click the chart to pick one.'],
 };
 
 const ui = {
@@ -143,7 +143,7 @@ function freqField(label, obj, key, onchange = send) {
   num.onchange = () => set(+num.value);
   range.oninput = () => set(+range.value);
   const step = d => el('button', {class: 'btn small', onclick: () => set(obj[key] + d)}, (d > 0 ? '+' : '−') + Math.abs(d));
-  return el('div', {class: 'field'}, el('label', {}, label, el('span', {}, 'Гц')),
+  return el('div', {class: 'field'}, el('label', {}, label, el('span', {}, 'Hz')),
     el('div', {class: 'row'}, step(-10), step(-1), el('div', {class: 'grow'}, num), step(1), step(10)), range,
     el('div', {class: 'presets'}, ...[200, 266.7, 300, 366.7, 400].map(f => el('button', {class: 'btn small', onclick: () => set(f)}, String(f)))));
 }
@@ -157,7 +157,7 @@ function choice(obj, key, options, onchange = send) {
   }
   return el('div', {class: 'field'}, box);
 }
-const SIDES = [['L', 'Левый'], ['both', 'Оба'], ['R', 'Правый']];
+const SIDES = [['L', 'Left'], ['both', 'Both'], ['R', 'Right']];
 
 function buildControls() {
   const box = $('#controls');
@@ -165,61 +165,61 @@ function buildControls() {
   $('#hint').textContent = MODES[ui.mode][1];
   const m = ui.mode;
   if (m === 'tone') {
-    box.append(freqField('Частота', ui.tone, 'freq'), slider('Громкость', ui.tone, 'level', 0, 100, 1, '%'),
-      choice(ui.tone, 'side', SIDES), slider('Фаза правого', ui.tone, 'phase', 0, 359, 1, '°'));
+    box.append(freqField('Frequency', ui.tone, 'freq'), slider('Level', ui.tone, 'level', 0, 100, 1, '%'),
+      choice(ui.tone, 'side', SIDES), slider('Right phase', ui.tone, 'phase', 0, 359, 1, '°'));
   } else if (m === 'mix') {
     ui.mix.forEach((t, i) => {
-      const card = el('div', {class: 'tone'}, freqField('Тон ' + (i + 1), t, 'freq'), slider('Громкость', t, 'level', 0, 50, 1, '%'), choice(t, 'side', SIDES));
-      if (ui.mix.length > 1) card.append(el('button', {class: 'btn small wide', onclick: () => { ui.mix.splice(i, 1); buildControls(); send(); }}, 'Убрать тон'));
+      const card = el('div', {class: 'tone'}, freqField('Tone ' + (i + 1), t, 'freq'), slider('Level', t, 'level', 0, 50, 1, '%'), choice(t, 'side', SIDES));
+      if (ui.mix.length > 1) card.append(el('button', {class: 'btn small wide', onclick: () => { ui.mix.splice(i, 1); buildControls(); send(); }}, 'Remove tone'));
       box.append(card);
     });
     if (ui.mix.length < 8) box.append(el('button', {class: 'btn wide', onclick: () => {
       ui.mix.push({freq: ui.mix[ui.mix.length - 1].freq + 50, level: 10, side: 'L', phase: 0}); buildControls(); send();
-    }}, '+ Добавить тон'));
+    }}, '+ Add tone'));
   } else if (m === 'am') {
-    box.append(freqField('Несущая', ui.am, 'freq'), slider('fm — частота модуляции', ui.am, 'mod', 3, 60, 1, ' Гц'),
-      slider('Глубина', ui.am, 'depth', 5, 100, 5, '%'), slider('Громкость несущей', ui.am, 'level', 0, 50, 1, '%'),
+    box.append(freqField('Carrier', ui.am, 'freq'), slider('fm — modulation frequency', ui.am, 'mod', 3, 60, 1, ' Hz'),
+      slider('Depth', ui.am, 'depth', 5, 100, 5, '%'), slider('Carrier level', ui.am, 'level', 0, 50, 1, '%'),
       choice(ui.am, 'side', SIDES));
   } else if (m === 'beat') {
-    box.append(freqField('F (левый)', ui.beat, 'freq'), slider('Δ — частота биений', ui.beat, 'delta', 0.5, 20, 0.5, ' Гц'),
-      slider('Громкость левого', ui.beat, 'left', 0, 100, 1, '%'), slider('Громкость правого', ui.beat, 'right', 0, 100, 1, '%'));
+    box.append(freqField('F (left)', ui.beat, 'freq'), slider('Δ — beat frequency', ui.beat, 'delta', 0.5, 20, 0.5, ' Hz'),
+      slider('Left level', ui.beat, 'left', 0, 100, 1, '%'), slider('Right level', ui.beat, 'right', 0, 100, 1, '%'));
   } else if (m === 'mimo') {
-    box.append(freqField('Левый излучатель', ui.mimo, 'fl'), slider('Громкость', ui.mimo, 'left', 0, 100, 1, '%'),
-      freqField('Правый излучатель', ui.mimo, 'fr'), slider('Громкость', ui.mimo, 'right', 0, 100, 1, '%'));
+    box.append(freqField('Left exciter', ui.mimo, 'fl'), slider('Level', ui.mimo, 'left', 0, 100, 1, '%'),
+      freqField('Right exciter', ui.mimo, 'fr'), slider('Level', ui.mimo, 'right', 0, 100, 1, '%'));
   } else if (m === 'sweep') {
-    box.append(slider('От', ui.sweep, 'f0', 40, 600, 10, ' Гц'), slider('До', ui.sweep, 'f1', 200, 1500, 10, ' Гц'),
-      slider('Длительность прохода', ui.sweep, 'sec', 2, 30, 1, ' с'), slider('Громкость', ui.tone, 'level', 0, 100, 1, '%'),
-      el('button', {class: 'btn primary wide', onclick: send}, 'Запустить свип'));
+    box.append(slider('From', ui.sweep, 'f0', 40, 600, 10, ' Hz'), slider('To', ui.sweep, 'f1', 200, 1500, 10, ' Hz'),
+      slider('Pass duration', ui.sweep, 'sec', 2, 30, 1, ' s'), slider('Level', ui.tone, 'level', 0, 100, 1, '%'),
+      el('button', {class: 'btn primary wide', onclick: send}, 'Start sweep'));
   } else buildFocus(box);
 }
 
 function buildFocus(box) {
   const f = live && live.focus;
-  box.append(freqField('Частота', ui.focus, 'freq', save), slider('Максимальная громкость', ui.focus, 'level', 1, 100, 1, '%', save),
-    el('button', {class: 'btn primary wide', id: 'measure', onclick: () => post('/api/focus', {action: 'measure', freq: ui.focus.freq, level: ui.focus.level})}, '1 · Измерить пути (8 с)'),
+  box.append(freqField('Frequency', ui.focus, 'freq', save), slider('Maximum level', ui.focus, 'level', 1, 100, 1, '%', save),
+    el('button', {class: 'btn primary wide', id: 'measure', onclick: () => post('/api/focus', {action: 'measure', freq: ui.focus.freq, level: ui.focus.level})}, '1 · Measure paths (8 s)'),
     el('p', {class: 'muted', id: 'focusNote'}, ''));
   const ids = f ? Object.keys(f.paths).map(Number) : [];
   if (!ids.length) return;
   if (!ids.includes(ui.focus.target)) ui.focus.target = ids[0];
   // насколько фаза способна менять амплитуду: отношение слабого пути к сильному
   const norm = v => Math.hypot(v[0][0], v[1][0], v[2][0]);
-  box.append(el('table', {}, el('tr', {}, el('th', {}, 'mg на 1%'), el('th', {}, 'левый'), el('th', {}, 'правый'), el('th', {}, 'фазой ±')),
+  box.append(el('table', {}, el('tr', {}, el('th', {}, 'mg per 1%'), el('th', {}, 'left'), el('th', {}, 'right'), el('th', {}, 'phase ±')),
     ...ids.map(id => {
       const l = norm(f.paths[id].left), r = norm(f.paths[id].right), depth = Math.min(l, r) / Math.max(l, r, 1e-12) * 100;
       return el('tr', {}, el('td', {}, NAMES[id] || String(id)), el('td', {}, mg(l)), el('td', {}, mg(r)),
         el('td', {class: depth > 50 ? 'good' : depth > 20 ? 'warn' : 'bad'}, depth.toFixed(0) + '%'));
     })),
-    el('p', {class: 'muted'}, 'Фаза рулит хорошо, когда оба излучателя доходят до датчика примерно одинаково.'));
+    el('p', {class: 'muted'}, 'Phase steers well only when both exciters reach the sensor about equally.'));
   const aim = mode => () => post('/api/focus', {action: 'aim', target: ui.focus.target, mode});
-  box.append(el('div', {class: 'field'}, el('label', {}, '2 · Цель')), choice(ui.focus, 'target', ids.map(i => [i, NAMES[i] || i]), () => { save(); buildControls(); }),
-    el('div', {class: 'row field'}, el('button', {class: 'btn grow', onclick: aim('focus')}, 'Усилить'),
-      el('button', {class: 'btn grow', onclick: aim('null')}, 'Погасить'), el('button', {class: 'btn grow', onclick: aim('contrast')}, 'Контраст')));
+  box.append(el('div', {class: 'field'}, el('label', {}, '2 · Target')), choice(ui.focus, 'target', ids.map(i => [i, NAMES[i] || i]), () => { save(); buildControls(); }),
+    el('div', {class: 'row field'}, el('button', {class: 'btn grow', onclick: aim('focus')}, 'Boost'),
+      el('button', {class: 'btn grow', onclick: aim('null')}, 'Cancel'), el('button', {class: 'btn grow', onclick: aim('contrast')}, 'Contrast')));
   const r = f.result;
   if (r) {
     const rows = Object.keys(r.predicted).map(id => el('tr', {}, el('td', {}, NAMES[id] || id), el('td', {}, mg(r.baseline[id])),
       el('td', {}, mg(r.predicted[id])), el('td', {}, r.measured[id] === undefined ? '—' : mg(r.measured[id]))));
-    box.append(el('table', {}, el('tr', {}, el('th', {}, 'mg'), el('th', {}, 'в фазе'), el('th', {}, 'расчёт'), el('th', {}, 'измерено')), ...rows),
-      el('p', {class: 'muted'}, `левый ${r.beam.left.toFixed(0)}% · правый ${r.beam.right.toFixed(0)}% · фаза ${r.beam.phase.toFixed(0)}°`));
+    box.append(el('table', {}, el('tr', {}, el('th', {}, 'mg'), el('th', {}, 'in phase'), el('th', {}, 'predicted'), el('th', {}, 'measured')), ...rows),
+      el('p', {class: 'muted'}, `left ${r.beam.left.toFixed(0)}% · right ${r.beam.right.toFixed(0)}% · phase ${r.beam.phase.toFixed(0)}°`));
   }
 }
 
@@ -241,14 +241,14 @@ function sensorCard(id) {
   card.innerHTML = `<div class="head"><h2></h2><span class="muted info"></span></div>
     <div class="alarm" hidden></div><div class="lock"></div><div class="signal"></div><canvas class="trace" height="46"></canvas>
     <div class="cue" hidden></div>
-    <div class="bar pedal lift"><span>ПОДЪЁМ</span><div class="track"><div class="fill"></div></div><b></b></div>
-    <div class="bar pedal press"><span>НАЖИМ</span><div class="track"><div class="fill"></div></div><b></b></div>
+    <div class="bar pedal lift"><span>LIFT</span><div class="track"><div class="fill"></div></div><b></b></div>
+    <div class="bar pedal press"><span>PRESS</span><div class="track"><div class="fill"></div></div><b></b></div>
     <p class="muted calib"></p><canvas class="islands" height="150"></canvas>
-    <div class="row"><button class="btn small grow cal">Калибровать (42 с)</button><button class="btn small clr">Сбросить</button></div>`;
-  $('h2', card).textContent = `${NAMES[id] || 'датчик'} · #${id}`;
+    <div class="row"><button class="btn small grow cal">Calibrate (42 s)</button><button class="btn small clr">Clear</button></div>`;
+  $('h2', card).textContent = `${NAMES[id] || 'sensor'} · #${id}`;
   $('h2', card).style.color = color(id);
   $('.cal', card).onclick = () => post('/api/classifier', {sensor: id, action: 'calibrate'});
-  $('.clr', card).onclick = () => confirm('Стереть калибровку этой ноги?') && post('/api/classifier', {sensor: id, action: 'clear'});
+  $('.clr', card).onclick = () => confirm('Erase the calibration of this leg?') && post('/api/classifier', {sensor: id, action: 'clear'});
   const box = $('#sensors');
   box.append(card);
   [...box.children].sort((a, b) => order(a) - order(b)).forEach(c => box.append(c));
@@ -261,35 +261,35 @@ const bar = (label, share, text) => `<div class="bar"><span>${label}</span><div 
 
 function drawSensor(s) {
   const card = sensorCard(s.id), c = live.class[s.id];
-  $('.info', card).textContent = s.ageMs > 1000 ? 'нет данных' : `${s.rate.toFixed(1)} Гц · потери ${s.lost} · движение ${s.motion.toFixed(1)}`;
+  $('.info', card).textContent = s.ageMs > 1000 ? 'no data' : `${s.rate.toFixed(1)} Hz · lost ${s.lost} · motion ${s.motion.toFixed(1)}`;
   const alarm = $('.alarm', card);
   alarm.hidden = !(s.clip || s.ageMs > 1000);
-  alarm.textContent = s.clip ? 'ПЕРЕГРУЗКА датчика: убавь громкость, цифры недостоверны' : 'Датчик молчит';
+  alarm.textContent = s.clip ? 'Sensor OVERLOAD: lower the level, the numbers are unreliable' : 'Sensor is silent';
   const [cls, text] = lockInfo(s), badge = $('.lock', card);
   badge.className = 'lock ' + cls;
-  badge.textContent = text + (cls === 'pose' ? `: ${live.newPose[s.id]}` : '') + (cls === 'off' || cls === 'pose' || s.ageMs > 1000 ? '' : ` · ${s.lockSec >= 29 ? '30+' : s.lockSec.toFixed(0)} с${s.losses ? ' · пропадал ' + s.losses + ' раз за 30 с' : ''}`);
+  badge.textContent = text + (cls === 'pose' ? `: ${live.newPose[s.id]}` : '') + (cls === 'off' || cls === 'pose' || s.ageMs > 1000 ? '' : ` · ${s.lockSec >= 29 ? '30+' : s.lockSec.toFixed(0)} s${s.losses ? ' · lost ' + s.losses + '× in 30 s' : ''}`);
   let html = '';
   const t = s.tones[0];
   if (t && (s.tones.length === 1 || s.am)) {
     const peak = Math.max(...t.axis, 1e-9);
     const heard = s.lock !== 0 && t.snr > 6, or = v => heard ? v : '—'; // без сигнала фаза и уход — случайные числа
-    html = `<div class="big-num">${mg(t.amp)} <small>mg на ${t.freq} Гц</small></div><div class="stats">` +
-      stat('сигнал/шум', t.snr.toFixed(0) + ' дБ', t.snr > 30 ? 'good' : t.snr > 15 ? 'warn' : 'bad') +
-      stat('фаза ' + AXES[t.main], or(t.phase.toFixed(0) + '°')) +
-      stat('уход', or(t.drift.toFixed(2) + '°/с'), !heard ? '' : Math.abs(t.drift) < 1 ? 'good' : Math.abs(t.drift) < 5 ? 'warn' : 'bad') +
-      stat('дрожание', or(t.jitter.toFixed(1) + '°'), !heard ? '' : t.jitter < 5 ? 'good' : t.jitter < 15 ? 'warn' : 'bad') + '</div>' +
-      AXES.map((a, i) => bar('ось ' + a, t.axis[i] / peak, mg(t.axis[i]) + ' mg')).join('');
+    html = `<div class="big-num">${mg(t.amp)} <small>mg at ${t.freq} Hz</small></div><div class="stats">` +
+      stat('SNR', t.snr.toFixed(0) + ' dB', t.snr > 30 ? 'good' : t.snr > 15 ? 'warn' : 'bad') +
+      stat('phase ' + AXES[t.main], or(t.phase.toFixed(0) + '°')) +
+      stat('drift', or(t.drift.toFixed(2) + '°/s'), !heard ? '' : Math.abs(t.drift) < 1 ? 'good' : Math.abs(t.drift) < 5 ? 'warn' : 'bad') +
+      stat('jitter', or(t.jitter.toFixed(1) + '°'), !heard ? '' : t.jitter < 5 ? 'good' : t.jitter < 15 ? 'warn' : 'bad') + '</div>' +
+      AXES.map((a, i) => bar('axis ' + a, t.axis[i] / peak, mg(t.axis[i]) + ' mg')).join('');
     if (s.am) {
       const a = s.am, ok = a.snr > 10, show = v => ok ? v : '—';
-      html += '<div class="stats">' + stat('глубина АМ', show((a.depth * 100).toFixed(0) + '%')) +
-        stat('задержка', show(a.delay.toFixed(2) + ' мс')) + stat('перекос боковых', show(a.asym.toFixed(1) + ' дБ')) +
-        stat('боковые с/ш', a.snr.toFixed(0) + ' дБ', a.snr > 30 ? 'good' : a.snr > 10 ? 'warn' : 'bad') + '</div>';
+      html += '<div class="stats">' + stat('AM depth', show((a.depth * 100).toFixed(0) + '%')) +
+        stat('delay', show(a.delay.toFixed(2) + ' ms')) + stat('sideband skew', show(a.asym.toFixed(1) + ' dB')) +
+        stat('sideband SNR', a.snr.toFixed(0) + ' dB', a.snr > 30 ? 'good' : a.snr > 10 ? 'warn' : 'bad') + '</div>';
     }
   } else if (t) {
-    html = '<table><tr><th>тон, Гц</th><th>mg</th><th>с/ш, дБ</th><th>фаза</th><th>уход °/с</th></tr>' +
+    html = '<table><tr><th>tone, Hz</th><th>mg</th><th>SNR, dB</th><th>phase</th><th>drift °/s</th></tr>' +
       s.tones.map(t => `<tr><td>${t.freq}</td><td><b>${mg(t.amp)}</b></td><td>${t.snr.toFixed(0)}</td><td>${t.snr > 6 ? t.phase.toFixed(0) + '°' : '—'}</td><td>${t.snr > 6 ? t.drift.toFixed(2) : '—'}</td></tr>`).join('') + '</table>';
   }
-  html += bar('запас', s.peak / 2, s.peak.toFixed(2) + ' g');
+  html += bar('headroom', s.peak / 2, s.peak.toFixed(2) + ' g');
   $('.signal', card).innerHTML = html;
   drawTrace($('.trace', card), s.trace, color(s.id));
 
@@ -300,10 +300,10 @@ function drawSensor(s) {
   }
   const cue = $('.cue', card);
   cue.hidden = !c.calibrating;
-  if (c.calibrating) cue.textContent = `${{rest: 'РАССЛАБЬ', lift: 'ПОДНИМИ СТОПУ', press: 'ДАВИ В ПОЛ'}[c.cue]} · ${Math.ceil(c.cueLeft)} с · цикл ${c.cycle + 1}/${c.cycles}`;
-  $('.calib', card).textContent = !c.calibrated ? 'педали не откалиброваны' :
-    c.staleFreq ? `калибровка снята на ${c.staleFreq.toFixed(1)} Гц — на этой частоте не работает` :
-    `самопроверка ${c.accuracy ? (c.accuracy * 100).toFixed(0) + '%' : '—'}${c.unknown ? ' · незнакомая поза' : ''}`;
+  if (c.calibrating) cue.textContent = `${{rest: 'RELAX', lift: 'LIFT THE FOOT', press: 'PRESS INTO THE FLOOR'}[c.cue]} · ${Math.ceil(c.cueLeft)} s · cycle ${c.cycle + 1}/${c.cycles}`;
+  $('.calib', card).textContent = !c.calibrated ? 'pedals not calibrated' :
+    c.staleFreq ? `calibrated at ${c.staleFreq.toFixed(1)} Hz — does not work at this frequency` :
+    `self-check ${c.accuracy ? (c.accuracy * 100).toFixed(0) + '%' : '—'}${c.unknown ? ' · unknown pose' : ''}`;
   const islands = $('.islands', card);
   islands.hidden = !c.calibrating && (!c.calibrated || !!c.staleFreq);
   if (!islands.hidden) drawIslands(islands, c);
@@ -361,7 +361,7 @@ function axes(g, w, h, f0, f1, max) {
 function drawChart() {
   const canvas = $('#chart'), [g, w, h] = prepare(canvas);
   const sweep = live.drive.preset === 'chirp';
-  $('#chartTitle').textContent = sweep ? 'Отклик по частоте (свип)' : 'Спектр';
+  $('#chartTitle').textContent = sweep ? 'Frequency response (sweep)' : 'Spectrum';
   const curves = sweep ? (live.sweep || []).map(c => ({id: c.id, pts: c.freq.map((f, i) => [f, c.amp[i]])}))
     : Object.entries(spectra).map(([id, s]) => ({id: +id, pts: s.amp.map((a, i) => [i * s.binHz, a]).filter(p => p[0] >= 20)}));
   const f0 = sweep ? live.drive.chirpF0 : 20, f1 = sweep ? live.drive.chirpF1 : 1200;
@@ -385,25 +385,25 @@ function drawChart() {
 
 // что с сигналом на датчике: [цвет, слова]
 function lockInfo(s) {
-  if (s.ageMs > 1000) return ['bad', 'нет данных'];
-  if (live.drive.stop) return ['off', 'излучатель остановлен'];
-  if (s.lock < 0) return ['off', 'свип'];
-  if (s.lock === 0) return ['bad', 'НЕТ СИГНАЛА'];
-  if (live.newPose[s.id]) return ['pose', 'смена позы'];
-  return {1: ['warn', 'фаза уходит'], 2: ['', 'захват'], 3: ['move', 'движение'], 4: ['react', 'реакция']}[s.lock];
+  if (s.ageMs > 1000) return ['bad', 'no data'];
+  if (live.drive.stop) return ['off', 'emitter stopped'];
+  if (s.lock < 0) return ['off', 'sweep'];
+  if (s.lock === 0) return ['bad', 'NO SIGNAL'];
+  if (live.newPose[s.id]) return ['pose', 'pose change'];
+  return {1: ['warn', 'phase drift'], 2: ['', 'lock'], 3: ['move', 'movement'], 4: ['react', 'reaction']}[s.lock];
 }
 
 function chips() {
   const tx = live.tx, items = [];
   const txOk = tx.ageMs >= 0 && tx.ageMs < 6000;
   // это только связь и часы платы: доходит ли волна, показывают чипы датчиков
-  items.push([txOk ? (tx.lock ? 'off' : 'warn') : 'bad', txOk ? `часы ${tx.lock ? '±' + tx.errUs.toFixed(0) + ' мкс' : 'ловит'}` : 'излучатель молчит']);
+  items.push([txOk ? (tx.lock ? 'off' : 'warn') : 'bad', txOk ? `clock ${tx.lock ? '±' + tx.errUs.toFixed(0) + ' µs' : 'syncing'}` : 'emitter silent']);
   for (const s of live.sensors) {
     const [cls, text] = lockInfo(s);
-    const short = {3: 'П', 4: 'Л'}[s.id] || '#' + s.id; // правая и левая нога
-    items.push([s.clip && !cls ? 'warn' : cls, `${short}: ${text === 'излучатель остановлен' ? 'стоп' : text}${s.clip ? ' · перегруз' : ''}`]);
+    const short = {3: 'R', 4: 'L'}[s.id] || '#' + s.id; // правая и левая нога
+    items.push([s.clip && !cls ? 'warn' : cls, `${short}: ${text === 'emitter stopped' ? 'stop' : text}${s.clip ? ' · overload' : ''}`]);
   }
-  if (!live.sensors.length) items.push(['bad', 'датчики молчат']);
+  if (!live.sensors.length) items.push(['bad', 'sensors silent']);
   $('#chips').innerHTML = items.map(([c, t]) => `<span class="chip ${c}">${t}</span>`).join('');
 }
 
@@ -416,11 +416,11 @@ async function refresh() {
     if (!adopted) { adopted = true; adopt(live.drive); }
     stopped = live.drive.stop;
     $('#stop').classList.toggle('on', stopped);
-    $('#stop').textContent = stopped ? 'ПУСК' : 'СТОП';
+    $('#stop').textContent = stopped ? 'START' : 'STOP';
     chips();
     const dump = live.dump;
     $('#dump').classList.toggle('on', dump.active);
-    $('#dump').textContent = dump.active ? `● Дамп ${dump.mb.toFixed(1)} МБ · ${Math.floor(dump.sec)} с` : '● Сырой дамп';
+    $('#dump').textContent = dump.active ? `● Dump ${dump.mb.toFixed(1)} MB · ${Math.floor(dump.sec)} s` : '● Raw dump';
     for (const card of [...$('#sensors').children]) if (!live.sensors.some(s => 's' + s.id === card.id)) card.remove();
     live.sensors.forEach(drawSensor);
     if (tick++ % 4 === 0) {

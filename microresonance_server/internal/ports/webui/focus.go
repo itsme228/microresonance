@@ -87,7 +87,7 @@ func (s *server) measure(gen int, freq, level float64) {
 		return
 	}
 	f.mu.Lock()
-	f.busy = "измеряю правый излучатель"
+	f.busy = "measuring the right exciter"
 	f.mu.Unlock()
 	right, ok := s.step(gen, freq, probe.Beam{Right: level})
 	if !ok {
@@ -118,15 +118,15 @@ func (s *server) measure(gen int, freq, level float64) {
 	f.busy, f.paths, f.floor, f.result = "", paths, noise, nil
 	switch {
 	case len(paths) == 0:
-		f.note = "нет данных от датчиков"
+		f.note = "no data from the sensors"
 	case bestL < 10 && bestR < 10:
-		f.note = "ни один излучатель не слышен: проверь уровень и прижим"
+		f.note = "neither exciter is heard: check the level and the contact"
 	case bestL < 10:
-		f.note = "ЛЕВЫЙ излучатель не слышен ни одним датчиком"
+		f.note = "no sensor hears the LEFT exciter"
 	case bestR < 10:
-		f.note = "ПРАВЫЙ излучатель не слышен ни одним датчиком"
+		f.note = "no sensor hears the RIGHT exciter"
 	default:
-		f.note = "пути измерены"
+		f.note = "paths measured"
 	}
 }
 
@@ -154,13 +154,13 @@ func (s *server) aim(gen int, target uint8, mode string) {
 	}
 	f.busy = ""
 	if !ok {
-		f.note = "не удалось подобрать настройку"
+		f.note = "no suitable setting found"
 		return
 	}
 	for id, t := range got {
 		res.Measured[strconv.Itoa(int(id))] = t.Amp
 	}
-	f.result, f.note = res, "наведено"
+	f.result, f.note = res, "aimed"
 }
 
 func (s *server) focusAction(body *json.Decoder) error {
@@ -181,14 +181,14 @@ func (s *server) focusAction(body *json.Decoder) error {
 	case "measure":
 		f.gen++
 		f.freq, f.level = clamp(m.Freq, 20, 1900), clamp(m.Level, 0.5, MaxSide)
-		f.busy, f.note, f.result, f.paths = "измеряю левый излучатель", "", nil, nil
+		f.busy, f.note, f.result, f.paths = "measuring the left exciter", "", nil, nil
 		go s.measure(f.gen, f.freq, f.level)
 	case "aim":
 		if _, ok := f.paths[m.Target]; !ok {
-			return errors.New("сначала измерь пути")
+			return errors.New("measure the paths first")
 		}
 		f.gen++
-		f.busy = "навожусь"
+		f.busy = "aiming"
 		go s.aim(f.gen, m.Target, m.Mode)
 	default:
 		return errors.New("unknown action")

@@ -8,7 +8,7 @@ const getJSON = async url => (await fetch(url)).json();
 function panel(view, id, build) {
   let card = $(`#${view}-${id}`);
   if (card) return card;
-  card = el('div', {class: 'card', id: `${view}-${id}`}, el('div', {class: 'head'}, el('h2', {}, `${NAMES[id] || 'датчик'} · #${id}`), el('span', {class: 'muted info'})));
+  card = el('div', {class: 'card', id: `${view}-${id}`}, el('div', {class: 'head'}, el('h2', {}, `${NAMES[id] || 'sensor'} · #${id}`), el('span', {class: 'muted info'})));
   $('h2', card).style.color = color(id);
   build(card);
   const box = $('#' + view);
@@ -83,12 +83,12 @@ function waterfall(box, key, amp) {
 async function drawScope(id) {
   const d = await getJSON('/api/scope?sensor=' + id);
   const card = panel('scope', id, c => {
-    plot(c, 'wave', 'Осциллограмма 50 мс, g (без постоянной)', 150, legendXYZ(AXES));
-    plot(c, 'spec', 'Спектр 20–1200 Гц, g', 150, legendXYZ(AXES));
-    AXES.forEach((a, i) => plot(c, 'wf' + i, `Водопад ${a}, 20–1200 Гц`, 90, 'новое сверху'));
+    plot(c, 'wave', 'Oscillogram 50 ms, g (offset removed)', 150, legendXYZ(AXES));
+    plot(c, 'spec', 'Spectrum 20–1200 Hz, g', 150, legendXYZ(AXES));
+    AXES.forEach((a, i) => plot(c, 'wf' + i, `Waterfall ${a}, 20–1200 Hz`, 90, 'newest on top'));
   });
   if (!d.binHz) return;
-  card.querySelector('.info').textContent = `${d.rate.toFixed(1)} Гц`;
+  card.querySelector('.info').textContent = `${d.rate.toFixed(1)} Hz`;
   series(plotOf(card, 'wave'), d.wave.map(r => { const m = r.reduce((a, b) => a + b, 0) / r.length; return r.map(v => v - m); }), {symmetric: true, fmt: v => v.toFixed(3)});
   const first = Math.ceil(20 / d.binHz), spec = d.spec.map(r => r.slice(first));
   series(plotOf(card, 'spec'), spec, {fmt: v => v.toFixed(3)});
@@ -121,21 +121,21 @@ async function drawDyn(id) {
   lastDyn[id] = d;
   const card = panel('dyn', id, c => {
     c.append(el('div', {class: 'row plot'},
-      el('button', {class: 'btn small', onclick: tarePhase}, 'Ноль фазы (Z)'),
-      el('button', {class: 'btn small', onclick: () => delete tare[id]}, 'Сбросить ноль')));
+      el('button', {class: 'btn small', onclick: tarePhase}, 'Zero phase (Z)'),
+      el('button', {class: 'btn small', onclick: () => delete tare[id]}, 'Reset zero')));
     c.append(el('div', {class: 'lock'}));
     const key = el('p', {class: 'muted'});
-    key.innerHTML = 'фон графиков: <span class="bad">нет сигнала</span> · <span class="warn">уход</span> · <span class="blue">движение</span> · <span class="violet">реакция без движения</span>';
+    key.innerHTML = 'plot background: <span class="bad">no signal</span> · <span class="warn">drift</span> · <span class="blue">movement</span> · <span class="violet">reaction without movement</span>';
     c.append(key);
-    plot(c, 'mag', 'Амплитуда, g', 110, legendXYZ(AXES));
-    plot(c, 'phase', 'Фаза, °', 110, legendXYZ(AXES));
-    plot(c, 'dphi', 'Разность фаз, °', 110, legendXYZ(['X−Y', 'Y−Z', 'Z−X']));
-    plot(c, 'gyro', 'Движение (гироскоп)', 60);
-    plot(c, 'emg', 'sEMG, размах', 60);
+    plot(c, 'mag', 'Amplitude, g', 110, legendXYZ(AXES));
+    plot(c, 'phase', 'Phase, °', 110, legendXYZ(AXES));
+    plot(c, 'dphi', 'Phase difference, °', 110, legendXYZ(['X−Y', 'Y−Z', 'Z−X']));
+    plot(c, 'gyro', 'Motion (gyroscope)', 60);
+    plot(c, 'emg', 'sEMG, spread', 60);
     c.append(el('div', {class: 'orbits'}, ...[0, 1, 2, 3].map(() => el('canvas', {height: 100}))));
   });
   const has = d.mag[0] && d.mag[0].length;
-  card.querySelector('.info').textContent = has ? `опорный тон ${d.freq} Гц · ~30 с` : 'нужен режим с тоном (не свип)';
+  card.querySelector('.info').textContent = has ? `reference tone ${d.freq} Hz · ~30 s` : 'needs a mode with a tone (not sweep)';
   const s = live.sensors.find(x => x.id === id), badge = $('.lock', card);
   if (s) {
     const [cls, text] = lockInfo(s);
@@ -155,7 +155,7 @@ async function drawDyn(id) {
   const part = (ax, f) => d.mag[ax].map((m, k) => m * f(phase[ax][k] * Math.PI / 180));
   const boxes = card.querySelectorAll('.orbits canvas');
   [[0, 1, 'X · Y'], [1, 2, 'Y · Z'], [2, 0, 'Z · X']].forEach(([a, b, name], i) => orbit(boxes[i], part(a, Math.sin), part(b, Math.sin), name, AXC[a]));
-  orbit(boxes[3], part(2, Math.cos), part(2, Math.sin), 'I/Q оси Z', AXC[2]);
+  orbit(boxes[3], part(2, Math.cos), part(2, Math.sin), 'I/Q of Z', AXC[2]);
 }
 
 // ── Полосы ──────────────────────────────────────────────────────────────────
@@ -163,16 +163,16 @@ const zoomed = {};
 async function drawBands(id) {
   const bands = await getJSON('/api/bands?sensor=' + id);
   const card = panel('bands', id, () => {});
-  card.querySelector('.info').textContent = 'клик по графику увеличивает · фильтры пологие: сильный тон заметен и в соседних полосах';
+  card.querySelector('.info').textContent = 'click a plot to enlarge · the filters are gentle: a strong tone leaks into neighbouring bands';
   for (const b of bands) {
     if (!plotOf(card, b.label)) {
-      plot(card, b.label, `${b.label} ${b.lo}–${b.hi} Гц`, 56, legendXYZ(AXES));
+      plot(card, b.label, `${b.label} ${b.lo}–${b.hi} Hz`, 56, legendXYZ(AXES));
       $('canvas', plotOf(card, b.label)).onclick = () => { zoomed[id + b.label] = !zoomed[id + b.label]; };
     }
     const box = plotOf(card, b.label), canvas = $('canvas', box);
     canvas.dataset.h = zoomed[id + b.label] ? 180 : 56;
     series(box, b.wave, {symmetric: true, fmt: v => v.toFixed(4)});
-    $('.scale', box).textContent += ` · СКЗ ${mg(b.rms)} mg · ${b.sec < 1 ? Math.round(b.sec * 1000) + ' мс' : b.sec.toFixed(1) + ' с'}`;
+    $('.scale', box).textContent += ` · RMS ${mg(b.rms)} mg · ${b.sec < 1 ? Math.round(b.sec * 1000) + ' ms' : b.sec.toFixed(1) + ' s'}`;
   }
 }
 
@@ -180,14 +180,14 @@ async function drawBands(id) {
 async function drawXcorr() {
   const pairs = await getJSON('/api/xcorr');
   const box = $('#xcorr');
-  if (!pairs.length) { box.innerHTML = '<div class="card muted">Нужны минимум два датчика с данными</div>'; return; }
+  if (!pairs.length) { box.innerHTML = '<div class="card muted">At least two sensors with data are needed</div>'; return; }
   if (box.firstElementChild && !box.firstElementChild.id) box.textContent = '';
   for (const p of pairs) {
     const key = `pair-${p.a}-${p.b}`;
     let card = $('#' + key);
     if (!card) {
       card = el('div', {class: 'card', id: key}, el('div', {class: 'head'}, el('h2', {}, `${NAMES[p.a] || p.a} ↔ ${NAMES[p.b] || p.b}`), el('span', {class: 'muted info'})));
-      plot(card, 'cc', 'Нормированная корреляция сильнейших осей', 200, 'лаг от −32 до +32 мс');
+      plot(card, 'cc', 'Normalised correlation of the strongest axes', 200, 'lag −32 to +32 ms');
       box.append(card);
     }
     // из почти равных пиков берём ближайший к нулевому лагу
@@ -199,7 +199,7 @@ async function drawXcorr() {
     });
     if (best < 0) best = p.corr.indexOf(top);
     // на одном тоне пики повторяются через период, поэтому лаг однозначен лишь в его пределах
-    card.querySelector('.info').textContent = `пик ${p.corr[best].toFixed(2)} на ${p.lag[best].toFixed(2)} мс · на чистом тоне пики повторяются каждый период`;
+    card.querySelector('.info').textContent = `peak ${p.corr[best].toFixed(2)} at ${p.lag[best].toFixed(2)} ms · on a pure tone the peaks repeat every period`;
     series(plotOf(card, 'cc'), [p.corr], {range: [-1, 1], colors: ['#41E0C3']});
   }
 }

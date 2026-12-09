@@ -1,6 +1,6 @@
 'use strict';
 // Экран «Движение»: только LSM (наклон, события, позы); к звуку отношения не имеет.
-const KIND = {move: 'движение', jolt: 'толчок', rhythm: 'повторы', pose: 'смена позы', walk: 'ходьба'};
+const KIND = {move: 'movement', jolt: 'jolt', rhythm: 'repetitions', pose: 'pose change', walk: 'walking'};
 
 function showTab(name) {
   tab = name;
@@ -17,9 +17,9 @@ function motionCard(s) {
   let card = $('#m' + s.id);
   if (!card) {
     card = el('div', {class: 'card', id: 'm' + s.id},
-      el('div', {class: 'head'}, el('h2', {}, `${NAMES[s.id] || 'датчик'} · #${s.id}`), el('span', {class: 'muted info'})),
+      el('div', {class: 'head'}, el('h2', {}, `${NAMES[s.id] || 'sensor'} · #${s.id}`), el('span', {class: 'muted info'})),
       el('div', {class: 'state'}), el('div', {class: 'stats'}), el('div', {class: 'poses'}),
-      el('button', {class: 'btn small', onclick: () => confirm('Забыть позы и калибровку этого датчика?') && post('/api/motion', {action: 'clear', sensor: s.id})}, 'Забыть позы и калибровку'));
+      el('button', {class: 'btn small', onclick: () => confirm('Forget the poses and calibration of this sensor?') && post('/api/motion', {action: 'clear', sensor: s.id})}, 'Forget poses and calibration'));
     $('h2', card).style.color = color(s.id);
     $('#mcards').append(card);
     [...$('#mcards').children].sort((a, b) => (a.id === 'm4' ? -1 : b.id === 'm4' ? 1 : 0)).forEach(c => $('#mcards').append(c));
@@ -29,14 +29,14 @@ function motionCard(s) {
 
 function drawMotionSensor(s) {
   const card = motionCard(s);
-  $('.info', card).textContent = s.ageMs > 1000 ? 'нет данных' : `${s.rate.toFixed(1)} °/с`;
+  $('.info', card).textContent = s.ageMs > 1000 ? 'no data' : `${s.rate.toFixed(1)} °/s`;
   const state = $('.state', card);
-  state.textContent = s.moving ? `ДВИЖЕНИЕ ${s.current.sec.toFixed(1)} с` : 'покой';
+  state.textContent = s.moving ? `MOVING ${s.current.sec.toFixed(1)} s` : 'still';
   state.className = 'state ' + (s.moving ? 'warn' : 'good');
   const deg = v => s.calibrated ? v.toFixed(0) + '°' : '—';
-  $('.stats', card).innerHTML = stat('вперёд/назад', deg(s.forward)) + stat('вбок', deg(s.side)) + stat('от нуля', deg(s.tilt)) +
-    stat('шаги', s.pedometer ? s.steps : '—');
-  $('.info', card).textContent += s.ignored ? ` · ложных шагов отброшено ${s.ignored}` : '';
+  $('.stats', card).innerHTML = stat('fore/aft', deg(s.forward)) + stat('sideways', deg(s.side)) + stat('from zero', deg(s.tilt)) +
+    stat('steps', s.pedometer ? s.steps : '—');
+  $('.info', card).textContent += s.ignored ? ` · false steps ignored: ${s.ignored}` : '';
   // кнопки поз перестраиваются только при изменении, иначе по ним не кликнуть
   const key = JSON.stringify([s.pose, s.poses.map(p => [p.id, p.name])]);
   const box = $('.poses', card);
@@ -44,8 +44,8 @@ function drawMotionSensor(s) {
     box.dataset.key = key;
     box.textContent = '';
     for (const p of s.poses) {
-      box.append(el('button', {class: 'btn small' + (p.id === s.pose ? ' on' : ''), title: 'переименовать', onclick: () => {
-        const name = prompt('Название позы', p.name);
+      box.append(el('button', {class: 'btn small' + (p.id === s.pose ? ' on' : ''), title: 'rename', onclick: () => {
+        const name = prompt('Pose name', p.name);
         if (name) post('/api/motion', {action: 'rename', sensor: s.id, pose: p.id, name});
       }}, p.name));
     }
@@ -66,8 +66,8 @@ function drawSkeleton(sensors) {
     g.beginPath(); g.arc(x, knee, 7, 0, 7); g.fillStyle = s.moving ? '#E98A2B' : '#F5F5F5'; g.fill();
   };
   g.fillStyle = '#9A9D8C';
-  g.fillText('сбоку', w * 0.04, 16);
-  g.fillText('спереди', w * 0.56, 16);
+  g.fillText('side view', w * 0.04, 16);
+  g.fillText('front view', w * 0.56, 16);
   line(g, [[w * 0.5, 8], [w * 0.5, h - 8]], '#292D27', 1);
   for (const s of sensors) {
     const left = s.id === 4, name = NAMES[s.id] || '#' + s.id;
@@ -96,9 +96,9 @@ function drawEvents(events) {
   table.dataset.key = key;
   const row = (cells, tag = 'td') => el('tr', {}, ...cells.map(c => el(tag, {}, c)));
   table.textContent = '';
-  table.append(row(['начало', 'датчик', 'что', 'длилось', 'пик °/с', 'наклон изменился'], 'th'),
-    ...events.map(e => row([new Date(e.time).toLocaleTimeString('ru'), NAMES[e.sensor] || String(e.sensor),
-      e.kind === 'pose' ? `${e.from} → ${e.to}` : e.kind === 'walk' ? `ходьба, шагов: ${e.steps}` : KIND[e.kind], e.kind === 'pose' ? '' : e.sec.toFixed(1) + ' с',
+  table.append(row(['start', 'sensor', 'what', 'lasted', 'peak °/s', 'tilt change'], 'th'),
+    ...events.map(e => row([new Date(e.time).toLocaleTimeString('en-GB'), NAMES[e.sensor] || String(e.sensor),
+      e.kind === 'pose' ? `${e.from} → ${e.to}` : e.kind === 'walk' ? `walking, steps: ${e.steps}` : KIND[e.kind], e.kind === 'pose' ? '' : e.sec.toFixed(1) + ' s',
       e.kind === 'pose' || e.kind === 'walk' ? '' : e.peakDps.toFixed(0), e.kind === 'walk' ? '' : e.turnDeg.toFixed(0) + '°'])));
 }
 
@@ -113,10 +113,10 @@ async function refreshMotion() {
       drawEvents(m.events);
       const busy = m.sensors.find(s => s.step);
       $('#mcue').hidden = !busy;
-      if (busy) $('#mcue').textContent = `${busy.step === 'zero' ? 'СТОЙ / СИДИ РОВНО, НЕ ДВИГАЙСЯ' : 'ВЫСТАВЬ ОБЕ СТОПЫ ВПЕРЁД И ДЕРЖИ'} · ${Math.ceil(busy.left)} с`;
+      if (busy) $('#mcue').textContent = `${busy.step === 'zero' ? 'STAND / SIT STRAIGHT, DO NOT MOVE' : 'PUT BOTH FEET FORWARD AND HOLD'} · ${Math.ceil(busy.left)} s`;
       $('#mcal').disabled = !!busy;
       $('#mnote').textContent = m.sensors.map(s => s.note && `${NAMES[s.id] || s.id}: ${s.note}`).filter(Boolean).join(' · ') ||
-        (m.sensors.length ? '' : 'LSM не присылает данные');
+        (m.sensors.length ? '' : 'no data from the LSM');
     }
   } catch (e) {
     console.error(e);

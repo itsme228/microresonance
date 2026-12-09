@@ -322,7 +322,7 @@ func (t *Tracker) pose(id uint8, s *sensor, tsfUs uint64, now time.Time) {
 		for _, p := range s.Poses {
 			next = max(next, p.ID+1)
 		}
-		s.Poses = append(s.Poses, Pose{ID: next, Name: "поза " + itoa(next), G: s.g})
+		s.Poses = append(s.Poses, Pose{ID: next, Name: "pose " + itoa(next), G: s.g})
 		best = len(s.Poses) - 1
 		t.save()
 	}
@@ -363,7 +363,7 @@ func (t *Tracker) calibrate(s *sensor, now time.Time) {
 			return
 		}
 		if s.calN < 30 {
-			s.calStep, s.calNote = "", "нулевая поза: датчик не был неподвижен"
+			s.calStep, s.calNote = "", "zero pose: the sensor was not still"
 			return
 		}
 		s.calG0 = s.calSum.unit()
@@ -377,11 +377,11 @@ func (t *Tracker) calibrate(s *sensor, now time.Time) {
 		}
 		s.calStep = ""
 		if angle(s.calG0, s.calBest) < minForward {
-			s.calNote = "стопа вперёд: наклон меньше 15° — не засчитано"
+			s.calNote = "foot forward: tilt under 15°, not accepted"
 			return
 		}
 		fwd := s.calBest.sub(s.calG0.scale(s.calBest.dot(s.calG0))).unit()
-		s.Calib, s.calNote = &Calib{G0: s.calG0, Fwd: fwd}, "откалиброван"
+		s.Calib, s.calNote = &Calib{G0: s.calG0, Fwd: fwd}, "calibrated"
 		t.save()
 	}
 }

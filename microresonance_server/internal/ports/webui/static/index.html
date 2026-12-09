@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -9,14 +9,14 @@
 <body>
 <header>
   <div class="brand">micro<b>resonance</b></div>
-  <nav id="tabs" class="seg tabs"><button data-tab="sound" class="on">Звук</button><button data-tab="scope">Сигнал</button><button data-tab="dyn">Динамика</button><button data-tab="bands">Полосы</button><button data-tab="xcorr">Корреляция</button><button data-tab="motion">Движение</button></nav>
+  <nav id="tabs" class="seg tabs"><button data-tab="sound" class="on">Drive</button><button data-tab="scope">Signal</button><button data-tab="dyn">Dynamics</button><button data-tab="bands">Bands</button><button data-tab="xcorr">Correlation</button><button data-tab="motion">Motion</button></nav>
   <div id="chips" class="chips"></div>
   <div class="actions">
-  <button id="dump" class="btn rec" title="все пакеты датчиков целиком в data/dumps/">● Сырой дамп</button>
-  <button id="stop" class="btn danger">СТОП</button>
+  <button id="dump" class="btn rec" title="every sensor packet, unchanged, into data/dumps/">● Raw dump</button>
+  <button id="stop" class="btn danger">STOP</button>
   </div>
 </header>
-<div id="offline" class="banner" hidden>Нет связи с сервером</div>
+<div id="offline" class="banner" hidden>No connection to the server</div>
 <main id="sound">
   <aside class="card">
     <nav id="modes" class="seg"></nav>
@@ -26,7 +26,7 @@
   <section class="content">
     <div id="sensors" class="sensors"></div>
     <div class="card">
-      <div class="head"><h2 id="chartTitle">Спектр</h2><span id="legend" class="legend"></span></div>
+      <div class="head"><h2 id="chartTitle">Spectrum</h2><span id="legend" class="legend"></span></div>
       <canvas id="chart" height="260"></canvas>
     </div>
   </section>
@@ -37,19 +37,19 @@
 <div id="xcorr" class="view single" hidden></div>
 <div id="motion" class="motion" hidden>
   <div class="card">
-    <div class="head"><h2>Голени</h2><span class="muted">только наклон: компаса нет, бедро без датчика не видно</span></div>
+    <div class="head"><h2>Shins</h2><span class="muted">tilt only: no compass, thighs have no sensor</span></div>
     <div id="mcue" class="cue" hidden></div>
     <canvas id="skeleton" height="280"></canvas>
-    <button id="mcal" class="btn primary wide">Калибровать ноль и «вперёд» (9 с)</button>
+    <button id="mcal" class="btn primary wide">Calibrate zero and “forward” (9 s)</button>
     <p id="mnote" class="muted"></p>
   </div>
   <div id="mcards" class="sensors"></div>
   <div class="card wide-col">
-    <div class="head"><h2>Активность за 30 с</h2><span class="muted">град/с</span></div>
+    <div class="head"><h2>Activity, last 30 s</h2><span class="muted">deg/s</span></div>
     <canvas id="timeline" height="140"></canvas>
   </div>
   <div class="card wide-col">
-    <div class="head"><h2>Разметка</h2><span class="muted">пока идёт сырой дамп, пишется и в data/motion/</span></div>
+    <div class="head"><h2>Events</h2><span class="muted">also written to data/motion/ while the raw dump runs</span></div>
     <table id="events"></table>
   </div>
 </div>
