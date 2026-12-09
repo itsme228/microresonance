@@ -79,12 +79,10 @@ func Register(mux *http.ServeMux, store *httpapi.ConfigStore) {
 	mux.HandleFunc("GET /api/bands", s.bands)
 	mux.HandleFunc("GET /api/xcorr", s.xcorr)
 	mux.HandleFunc("POST /api/drive", s.post(s.drive))
-	mux.HandleFunc("POST /api/record", s.post(s.record))
 	mux.HandleFunc("POST /api/classifier", s.post(s.classifier))
 	mux.HandleFunc("POST /api/focus", s.post(s.focusAction))
 
-	// разметка движений пишется и при записи, и при сыром дампе
-	motion.Default.Recording = func() bool { return signal.IsPhysioRecording() || rawdump.Default.Active() }
+	motion.Default.Recording = rawdump.Default.Active
 	rawdump.Default.State = s.dumpState
 	mux.HandleFunc("POST /api/dump", s.post(s.dump))
 	if err := motion.Default.Load("data/motion.json"); err != nil {
@@ -192,17 +190,6 @@ func (s *server) drive(body *json.Decoder) error {
 	return nil
 }
 
-func (s *server) record(body *json.Decoder) error {
-	var m struct {
-		On bool `json:"on"`
-	}
-	if err := body.Decode(&m); err != nil {
-		return err
-	}
-	signal.SetPhysioRecording(m.On)
-	return nil
-}
-
 func (s *server) classifier(body *json.Decoder) error {
 	var m struct {
 		Sensor uint8  `json:"sensor"`
@@ -290,7 +277,7 @@ func (s *server) live(w http.ResponseWriter, _ *http.Request) {
 	out := map[string]any{
 		"drive": driveMsg{Preset: p.Preset, Tones: p.Tones, ChirpF0: p.ChirpF0, ChirpF1: p.ChirpF1, ChirpMs: p.ChirpMs, Stop: p.PanicStop},
 		"tx":    s.an.Tx(now), "sensors": sensors, "class": classes,
-		"recording": signal.IsPhysioRecording(), "focus": s.focus.view(), "dump": rawdump.Default.Status(now),
+		"focus": s.focus.view(), "dump": rawdump.Default.Status(now),
 	}
 	if p.Preset == "chirp" {
 		out["sweep"] = s.an.Sweep()

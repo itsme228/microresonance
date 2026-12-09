@@ -12,7 +12,6 @@
   <nav id="tabs" class="seg tabs"><button data-tab="sound" class="on">Звук</button><button data-tab="scope">Сигнал</button><button data-tab="dyn">Динамика</button><button data-tab="bands">Полосы</button><button data-tab="xcorr">Корреляция</button><button data-tab="motion">Движение</button></nav>
   <div id="chips" class="chips"></div>
   <div class="actions">
-  <button id="rec" class="btn rec">● Запись</button>
   <button id="dump" class="btn rec" title="все пакеты датчиков целиком в data/dumps/">● Сырой дамп</button>
   <button id="stop" class="btn danger">СТОП</button>
   </div>
@@ -50,7 +49,7 @@
     <canvas id="timeline" height="140"></canvas>
   </div>
   <div class="card wide-col">
-    <div class="head"><h2>Разметка</h2><span class="muted">при включённой записи пишется в data/motion/</span></div>
+    <div class="head"><h2>Разметка</h2><span class="muted">пока идёт сырой дамп, пишется и в data/motion/</span></div>
     <table id="events"></table>
   </div>
 </div>

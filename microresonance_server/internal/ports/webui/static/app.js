@@ -399,8 +399,6 @@ async function refresh() {
     stopped = live.drive.stop;
     $('#stop').classList.toggle('on', stopped);
     $('#stop').textContent = stopped ? 'ПУСК' : 'СТОП';
-    $('#rec').classList.toggle('on', live.recording);
-    $('#rec').textContent = live.recording ? '● Пишу' : '● Запись';
     chips();
     const dump = live.dump;
     $('#dump').classList.toggle('on', dump.active);
@@ -435,7 +433,6 @@ $('#stop').onclick = () => {
   const d = drive() || {preset: 'manual', tones: live.drive.tones};
   post('/api/drive', {...d, stop: stopped});
 };
-$('#rec').onclick = () => post('/api/record', {on: !live.recording});
 $('#dump').onclick = () => post('/api/dump', {on: !live.dump.active});
 buildModes();
 refresh();

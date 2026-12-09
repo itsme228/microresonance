@@ -62,7 +62,7 @@ shin the thighs are not visible. It marks the start and end of movements (move, 
 repetitions), remembers rest poses (click one to rename it), and shows walking from the
 chip's pedometer. A chip step is counted only if the gyroscope saw the leg swing.
 Calibration is two steps: hold still, then put the feet forward and hold.
-While recording, events go to `data/motion/*.jsonl` with TSF times, matching the physio dumps.
+While the raw dump runs, events also go to `data/motion/*.jsonl` with the same TSF times.
 
 ## Build & Run
 
