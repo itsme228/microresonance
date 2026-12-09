@@ -53,6 +53,7 @@ struct Voice {
     double   freq = 0;
     uint32_t phi = 0;
     float    gL = 0, gR = 0;
+    uint32_t offL = 0, offR = 0;  // phase offsets, slewed to avoid clicks
 } s_voice[kMaxTones];
 
 float s_chirpL = 0, s_chirpR = 0;
@@ -150,13 +151,23 @@ void render(const Params& p, int64_t n, int16_t* out) {
         double err = frac(vc.freq * s_clk.at(n + kFrames) * 1e-6) - frac(predicted);
         err -= floor(err + 0.5);
         uint32_t inc = (uint32_t)((perFrame + 0.1 * err / kFrames) * 4294967296.0);
+        // phase offsets move the short way round, spread over this buffer
+        uint32_t wantL = offL + (v < p.count ? toPhase(p.tones[v].phaseL) : 0);
+        uint32_t wantR = offR + (v < p.count ? toPhase(p.tones[v].phaseR) : 0);
+        if (vc.gL <= 0 && vc.gR <= 0) { vc.offL = wantL; vc.offR = wantR; }
+        uint32_t stepL = (uint32_t)((int32_t)(wantL - vc.offL) / kFrames);
+        uint32_t stepR = (uint32_t)((int32_t)(wantR - vc.offR) / kFrames);
         uint32_t phi = vc.phi;
         for (int i = 0; i < kFrames; i++, phi += inc) {
+            vc.offL += stepL;
+            vc.offR += stepR;
             approach(vc.gL, tgtL);
             approach(vc.gR, tgtR);
-            mixL[i] += vc.gL * wave(p.waveL, phi + offL);
-            mixR[i] += vc.gR * wave(p.waveR, phi + offR);
+            mixL[i] += vc.gL * wave(p.waveL, phi + vc.offL);
+            mixR[i] += vc.gR * wave(p.waveR, phi + vc.offR);
         }
+        vc.offL = wantL;
+        vc.offR = wantR;
         vc.phi = phi;
     }
 

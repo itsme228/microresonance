@@ -80,19 +80,20 @@ audio::Params buildParams(uint32_t nowMs) {
 
     if (proto.preset == tx::Preset::Scan && proto.windowMs > 0) {
         double f = proto.frequency + proto.freqStep * (double)(elapsed / proto.windowMs);
-        p.tones[0] = {min((double)FREQ_MAX_HZ, f), gainL, gainR};
+        p.tones[0] = {min((double)FREQ_MAX_HZ, f), gainL, gainR, 0, 0};
         p.count = 1;
     } else if (proto.preset == tx::Preset::DualTone) {
-        p.tones[0] = {proto.frequency, gainL, 0};
-        p.tones[1] = {proto.frequency + proto.freqStep, 0, gainR};
+        p.tones[0] = {proto.frequency, gainL, 0, 0, 0};
+        p.tones[1] = {proto.frequency + proto.freqStep, 0, gainR, 0, 0};
         p.count = 2;
     } else if (proto.toneCount > 0) {
         for (int i = 0; i < proto.toneCount; i++) {
-            p.tones[i] = {proto.tones[i].freq, gainL * proto.tones[i].gainL, gainR * proto.tones[i].gainR};
+            p.tones[i] = {proto.tones[i].freq, gainL * proto.tones[i].gainL, gainR * proto.tones[i].gainR,
+                          proto.tones[i].phaseL, proto.tones[i].phaseR};
         }
         p.count = proto.toneCount;
     } else {
-        p.tones[0] = {proto.frequency, gainL, gainR};
+        p.tones[0] = {proto.frequency, gainL, gainR, 0, 0};
         p.count = 1;
     }
     return p;

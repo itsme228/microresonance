@@ -18,6 +18,7 @@ constexpr int kSampleRate = 48000;
 struct Tone {
     double freq;
     float  gainL, gainR;  // 0..1
+    float  phaseL, phaseR;  // per-tone phase of each exciter, cycles (for beam steering)
 };
 
 struct Params {

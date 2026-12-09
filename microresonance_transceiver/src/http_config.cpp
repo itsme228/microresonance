@@ -150,6 +150,8 @@ static void applyFromRoot(TxState& state, ProtocolRuntime& proto, JsonObject roo
                 proto.tones[n].freq  = f;
                 proto.tones[n].gainL = (t["leftEnabled"] | true) ? constrain((t["leftLevel"] | 0.0f) / 100.0f, 0.0f, 1.0f) : 0.0f;
                 proto.tones[n].gainR = (t["rightEnabled"] | true) ? constrain((t["rightLevel"] | 0.0f) / 100.0f, 0.0f, 1.0f) : 0.0f;
+                proto.tones[n].phaseL = (t["leftPhase"] | 0.0f) / 360.0f;
+                proto.tones[n].phaseR = (t["rightPhase"] | 0.0f) / 360.0f;
                 n++;
             }
             proto.toneCount = n;

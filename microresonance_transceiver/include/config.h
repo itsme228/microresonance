@@ -68,6 +68,6 @@ constexpr int   PHASE_MAX_DEG = 360;
 #define HTTP_CONFIG_PATH "/api/protocol"
 
 // HTTP config polling interval, ms
-#define HTTP_POLL_MS     2000
+#define HTTP_POLL_MS     250
 
 #endif

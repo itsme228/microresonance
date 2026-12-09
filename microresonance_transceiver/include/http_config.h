@@ -32,6 +32,8 @@ struct ToneInfo {
     double freq  = 0.0;
     float  gainL = 0.0f;  // 0..1, already zero for a disabled side
     float  gainR = 0.0f;
+    float  phaseL = 0.0f;  // cycles
+    float  phaseR = 0.0f;
 };
 
 struct ProtocolRuntime {
