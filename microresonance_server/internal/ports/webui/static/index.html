@@ -17,11 +17,13 @@
   </div>
 </header>
 <div id="offline" class="banner" hidden>No connection to the server</div>
+<div id="testCue" class="cue sticky" hidden></div>
 <main id="sound">
   <aside class="card">
     <nav id="modes" class="seg"></nav>
     <p id="hint" class="hint"></p>
     <div id="controls"></div>
+    <button id="test" class="btn wide" title="raw dump with prompts, one minute; works in any drive mode">Record labelled test (1 min)</button>
   </aside>
   <section class="content">
     <div id="sensors" class="sensors"></div>
@@ -29,6 +31,7 @@
       <div class="head"><h2 id="chartTitle">Spectrum</h2><span id="legend" class="legend"></span></div>
       <canvas id="chart" height="260"></canvas>
     </div>
+    <p id="sweepHint" class="muted" hidden>Change on every frequency over time: open the Dynamics tab.</p>
   </section>
 </main>
 <div id="scope" class="view" hidden></div>

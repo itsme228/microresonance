@@ -225,6 +225,14 @@ func (c *Classifier) StartCalibration(id uint8, now time.Time) {
 	s.calStart, s.cal = now, nil
 }
 
+// CancelCalibration прерывает калибровку; прежние островки остаются.
+func (c *Classifier) CancelCalibration(id uint8) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	s := c.sensor(id)
+	s.cal, s.calStart = nil, time.Time{}
+}
+
 // Clear удаляет островки и отменяет калибровку.
 func (c *Classifier) Clear(id uint8) {
 	c.mu.Lock()

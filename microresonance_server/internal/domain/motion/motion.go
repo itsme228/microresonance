@@ -352,6 +352,15 @@ func (t *Tracker) StartCalibration(now time.Time) {
 	}
 }
 
+// CancelCalibration прерывает калибровку; прежняя остаётся.
+func (t *Tracker) CancelCalibration() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for _, s := range t.sensors {
+		s.calStep, s.calNote = "", ""
+	}
+}
+
 func (t *Tracker) calibrate(s *sensor, now time.Time) {
 	still := !s.stillSince.IsZero()
 	switch s.calStep {

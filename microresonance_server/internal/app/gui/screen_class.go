@@ -28,7 +28,7 @@ var (
 var clsActNames = [2]string{"LIFT", "PRESS"}
 
 // датчики ног: левая колонка — левая нога
-const leftLegSensor, rightLegSensor = 4, 3
+const leftLegSensor, rightLegSensor = 3, 4
 
 func legOrder(ids []uint8) []uint8 {
 	rank := func(id uint8) int {

@@ -11,7 +11,7 @@ function showTab(name) {
 }
 $('#tabs').onclick = e => e.target.dataset.tab && showTab(e.target.dataset.tab);
 if ($('#tabs [data-tab="' + location.hash.slice(1) + '"]')) showTab(location.hash.slice(1));
-$('#mcal').onclick = () => post('/api/motion', {action: 'calibrate'});
+$('#mcal').onclick = e => post('/api/motion', {action: e.target.dataset.running ? 'cancel' : 'calibrate'});
 
 function motionCard(s) {
   let card = $('#m' + s.id);
@@ -22,7 +22,7 @@ function motionCard(s) {
       el('button', {class: 'btn small', onclick: () => confirm('Forget the poses and calibration of this sensor?') && post('/api/motion', {action: 'clear', sensor: s.id})}, 'Forget poses and calibration'));
     $('h2', card).style.color = color(s.id);
     $('#mcards').append(card);
-    [...$('#mcards').children].sort((a, b) => (a.id === 'm4' ? -1 : b.id === 'm4' ? 1 : 0)).forEach(c => $('#mcards').append(c));
+    [...$('#mcards').children].sort((a, b) => (a.id === 'm' + LEFT_LEG ? -1 : b.id === 'm' + LEFT_LEG ? 1 : 0)).forEach(c => $('#mcards').append(c));
   }
   return card;
 }
@@ -70,7 +70,7 @@ function drawSkeleton(sensors) {
   g.fillText('front view', w * 0.56, 16);
   line(g, [[w * 0.5, 8], [w * 0.5, h - 8]], '#292D27', 1);
   for (const s of sensors) {
-    const left = s.id === 4, name = NAMES[s.id] || '#' + s.id;
+    const left = s.id === LEFT_LEG, name = NAMES[s.id] || '#' + s.id;
     leg(w * (left ? 0.13 : 0.33), s.calibrated ? s.forward : 0, s, true);
     // спереди левая нога человека справа на экране
     leg(w * (left ? 0.82 : 0.67), s.calibrated ? s.side : 0, s, false);
@@ -114,7 +114,8 @@ async function refreshMotion() {
       const busy = m.sensors.find(s => s.step);
       $('#mcue').hidden = !busy;
       if (busy) $('#mcue').textContent = `${busy.step === 'zero' ? 'STAND / SIT STRAIGHT, DO NOT MOVE' : 'PUT BOTH FEET FORWARD AND HOLD'} · ${Math.ceil(busy.left)} s`;
-      $('#mcal').disabled = !!busy;
+      $('#mcal').dataset.running = busy ? '1' : '';
+      $('#mcal').textContent = busy ? 'Stop calibration' : 'Calibrate zero and “forward” (9 s)';
       $('#mnote').textContent = m.sensors.map(s => s.note && `${NAMES[s.id] || s.id}: ${s.note}`).filter(Boolean).join(' · ') ||
         (m.sensors.length ? '' : 'no data from the LSM');
     }

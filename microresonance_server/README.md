@@ -17,7 +17,7 @@ Go-based real-time acquisition, **802.11 TSF-coherent I/Q lock-in demodulation**
   - **`DYN`** — Real-time phase/magnitude/gyro/sEMG history and polar/Lissajous orbits (`Z` key tares phase).
   - **`RAW`** — Causal time-domain IIR bandpass filterbank waveforms.
   - **`XCORR`** — Cross-correlation across sensors/axes.
-  - **`CLASS`** — Foot-gesture classifier with two analog triggers per sensor (`LIFT` toes up, `PRESS` into the floor). `CALIBRATE` prompts `RELAX`/`LIFT`/`RELAX`/`PRESS` for 3 cycles; each calibrated pose adds islands in 3-axis I/Q space. The self-check figure is leave-one-cycle-out accuracy on the calibration run. Calibration is saved to `data/classifier.json`. Columns: sensor 4 = left leg, sensor 3 = right leg.
+  - **`CLASS`** — Foot-gesture classifier with two analog triggers per sensor (`LIFT` toes up, `PRESS` into the floor). `CALIBRATE` prompts `RELAX`/`LIFT`/`RELAX`/`PRESS` for 3 cycles; each calibrated pose adds islands in 3-axis I/Q space. The self-check figure is leave-one-cycle-out accuracy on the calibration run. Calibration is saved to `data/classifier.json`. Columns: sensor 3 = left leg, sensor 4 = right leg.
   - Right panel: **`EMITTER`** (carrier tones, levels, waveform) and **`RECEIVER`** (demodulation link, probing presets, TSF sync diagnostics).
 
 > **Note:** Earlier unfinished/experimental prototypes (glyph discovery, alphabet clustering, ML trainer, semantic meaning/bindings, VR WebSocket, multi-sensor tomography) are intentionally excluded from `main` and archived on the `wip/experimental-server-archive` branch.
@@ -62,6 +62,19 @@ each sensor's own sample rate, so it differs slightly between boards.
 The **raw dump** switch in the header writes every sensor packet unchanged (all ADXL355 axes,
 LSM6DSOX, sEMG), plus the drive and calibration cues, to `data/dumps/*.mrdump`, about 0.35 GB
 per hour with two sensors. Read it with `scripts/read_dump.py`.
+
+## Sweep
+
+Passes from 100 ms (10 frequencies per pass) up. Every pass is a complex response on all its
+frequencies, so lock is judged by how well neighbouring passes match. On the **Dynamics** tab a
+sweep shows the change against a reference on every frequency at once: the current profile and
+time × frequency maps of level and phase. `Z` takes the present state as the reference. A delay
+common to all frequencies (mostly clock jitter between boards) is removed from the phase by default;
+the button on the card shows it again.
+
+**Record labelled test** writes a raw dump while prompting rest / lift / press in a shuffled
+order. `scripts/compare_modes.py dump1 dump2 …` scores how well each drive mode separates them
+and what random labels would score.
 
 ## Motion screen
 

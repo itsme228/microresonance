@@ -254,3 +254,54 @@ func TestSecondAccelerometerCounts(t *testing.T) {
 		t.Error("real step missed")
 	}
 }
+
+// Короткий свип: проходы повторяются — захват; без сигнала — нет; отклик верен.
+func TestShortSweepLocks(t *testing.T) {
+	run := func(amp float64) (SensorStat, []SweepCurve) {
+		a := New()
+		d := Drive{Chirp: true, F0: 100, F1: 800, ChirpMs: 200}
+		a.SetDriveFunc(func() Drive { return d })
+		zero := make([]float64, 120)
+		for w := 0; w < 120; w++ {
+			t0 := 50 + float64(w)*0.03
+			z := make([]float64, 120)
+			for k := range z {
+				tau := math.Mod(t0+float64(k)/4000, 0.2)
+				z[k] = 1 + amp*math.Sin(2*math.Pi*math.Mod(100*tau+0.5*700/0.2*tau*tau, 1)+0.8) + 0.001*math.Sin(float64(w*120+k)*12.9898)*math.Sin(float64(w+k*k)*4.1414)
+			}
+			a.Push(3, zero, zero, z, uint64(math.Round(t0*1e6)), 0, time.Unix(100, 0))
+		}
+		return a.Snapshot(time.Unix(100, 0))[0], a.Sweep()
+	}
+	s, c := run(0.05)
+	if s.Lock != LockOK || s.Coherence < 0.99 {
+		t.Errorf("sweep: lock %d coherence %.3f", s.Lock, s.Coherence)
+	}
+	if mid := c[0].Amp[len(c[0].Amp)/2]; math.Abs(mid-0.05) > 0.005 {
+		t.Errorf("response %v want 0.05", mid)
+	}
+	if s, _ := run(0); s.Lock != LockNone {
+		t.Errorf("noise: lock %d coherence %.3f", s.Lock, s.Coherence)
+	}
+}
+
+// Тряска при движении не должна выглядеть пропажей сигнала, а пропажа в покое — должна.
+func TestLockSurvivesMovementNoise(t *testing.T) {
+	h := []HistPoint{}
+	add := func(n int, signal, noise float64, moving bool) {
+		for i := 0; i < n; i++ {
+			sign := float64(1 - 2*(len(h)/8%2))
+			h = append(h, HistPoint{Z: Vec{complex(signal, 0)}, Noise: Vec{complex(noise*sign, 0)}, Moving: moving})
+		}
+	}
+	add(100, 0.005, 0.0002, false)
+	add(60, 0.004, 0.003, true)
+	if s := LockStates(h, 8); s[len(s)-1] != LockMove {
+		t.Errorf("movement noise: state %d", s[len(s)-1])
+	}
+	add(100, 0.005, 0.0002, false)
+	add(60, 0.0001, 0.0002, false)
+	if s := LockStates(h, 8); s[len(s)-1] != LockNone {
+		t.Errorf("signal gone at rest: state %d", s[len(s)-1])
+	}
+}

@@ -1,6 +1,7 @@
 'use strict';
 const $ = (s, el = document) => el.querySelector(s);
-const NAMES = {2: 'sensor 2', 3: 'right leg', 4: 'left leg'};
+const LEFT_LEG = 3, RIGHT_LEG = 4; // на какой ноге какой датчик
+const NAMES = {2: 'sensor 2', [LEFT_LEG]: 'left leg', [RIGHT_LEG]: 'right leg'};
 const COLORS = {2: '#B39EF1', 3: '#41E0C3', 4: '#C4E77A'};
 const AXES = ['X', 'Y', 'Z'];
 const mg = g => (g * 1000 >= 100 ? (g * 1000).toFixed(0) : (g * 1000).toFixed(g * 1000 >= 10 ? 1 : 2));
@@ -24,9 +25,10 @@ const ui = {
   beat: {freq: 266.7, delta: 4, left: 20, right: 20},
   mimo: {fl: 266.7, fr: 366.7, left: 20, right: 20},
   focus: {freq: 266.7, level: 20, target: 3},
-  sweep: {f0: 80, f1: 800, sec: 8},
+  sweep: {f0: 80, f1: 800, ms: 500},
 };
 Object.assign(ui, JSON.parse(localStorage.getItem('mr-ui') || '{}'));
+if (!ui.sweep.ms) ui.sweep.ms = 500; // сохранённое прежней версией
 
 let tab = 'sound';
 let adopted = false, live = null, stopped = false, spectra = {}, sendTimer = null, controlsKey = '';
@@ -56,7 +58,7 @@ function drive() {
   if (m === 'mix') return {preset: 'manual', tones: ui.mix.map(t => sided(t.freq, t.level, t.side, t.phase))};
   if (m === 'beat') return {preset: 'manual', tones: [tone(ui.beat.freq, ui.beat.left, 0), tone(+(ui.beat.freq + ui.beat.delta).toFixed(2), 0, ui.beat.right)]};
   if (m === 'mimo') return {preset: 'manual', tones: [tone(ui.mimo.fl, ui.mimo.left, 0), tone(ui.mimo.fr, 0, ui.mimo.right)]};
-  if (m === 'sweep') return {preset: 'chirp', tones: [tone(ui.tone.freq, ui.tone.level, ui.tone.level)], chirpF0: ui.sweep.f0, chirpF1: ui.sweep.f1, chirpMs: ui.sweep.sec * 1000};
+  if (m === 'sweep') return {preset: 'chirp', tones: [tone(ui.tone.freq, ui.tone.level, ui.tone.level)], chirpF0: ui.sweep.f0, chirpF1: ui.sweep.f1, chirpMs: ui.sweep.ms};
   return null;
 }
 
@@ -93,7 +95,7 @@ function adopt(d) {
   ui.mix.forEach(t => t.level = Math.min(t.level, level));
   if (d.preset === 'chirp') {
     ui.mode = 'sweep';
-    ui.sweep = {f0: d.chirpF0, f1: d.chirpF1, sec: d.chirpMs / 1000};
+    ui.sweep = {f0: d.chirpF0, f1: d.chirpF1, ms: d.chirpMs};
   } else if (isAM(on)) {
     const [c, l] = on, a = lv(c), s = lv(l);
     ui.mode = 'am';
@@ -188,7 +190,7 @@ function buildControls() {
       freqField('Right exciter', ui.mimo, 'fr'), slider('Level', ui.mimo, 'right', 0, 100, 1, '%'));
   } else if (m === 'sweep') {
     box.append(slider('From', ui.sweep, 'f0', 40, 600, 10, ' Hz'), slider('To', ui.sweep, 'f1', 200, 1500, 10, ' Hz'),
-      slider('Pass duration', ui.sweep, 'sec', 2, 30, 1, ' s'), slider('Level', ui.tone, 'level', 0, 100, 1, '%'),
+      slider('Pass duration', ui.sweep, 'ms', 100, 5000, 100, ' ms'), slider('Level', ui.tone, 'level', 0, 100, 1, '%'),
       el('button', {class: 'btn primary wide', onclick: send}, 'Start sweep'));
   } else buildFocus(box);
 }
@@ -247,14 +249,15 @@ function sensorCard(id) {
     <div class="row"><button class="btn small grow cal">Calibrate (42 s)</button><button class="btn small clr">Clear</button></div>`;
   $('h2', card).textContent = `${NAMES[id] || 'sensor'} · #${id}`;
   $('h2', card).style.color = color(id);
-  $('.cal', card).onclick = () => post('/api/classifier', {sensor: id, action: 'calibrate'});
+  $('.cal', card).title = 'learns the pedals on the current single tone';
+  $('.cal', card).onclick = e => post('/api/classifier', {sensor: id, action: e.target.dataset.running ? 'cancel' : 'calibrate'});
   $('.clr', card).onclick = () => confirm('Erase the calibration of this leg?') && post('/api/classifier', {sensor: id, action: 'clear'});
   const box = $('#sensors');
   box.append(card);
   [...box.children].sort((a, b) => order(a) - order(b)).forEach(c => box.append(c));
   return card;
 }
-const order = card => ({s4: 0, s3: 1}[card.id] ?? 2); // левая слева
+const order = card => ({['s' + LEFT_LEG]: 0, ['s' + RIGHT_LEG]: 1}[card.id] ?? 2); // левая слева
 
 const stat = (label, value, cls = '') => `<div class="stat"><span>${label}</span><b class="${cls}">${value}</b></div>`;
 const bar = (label, share, text) => `<div class="bar"><span>${label}</span><div class="track"><div class="fill" style="width:${Math.min(100, share * 100)}%"></div></div><span>${text}</span></div>`;
@@ -270,6 +273,10 @@ function drawSensor(s) {
   badge.textContent = text + (cls === 'pose' ? `: ${live.newPose[s.id]}` : '') + (cls === 'off' || cls === 'pose' || s.ageMs > 1000 ? '' : ` · ${s.lockSec >= 29 ? '30+' : s.lockSec.toFixed(0)} s${s.losses ? ' · lost ' + s.losses + '× in 30 s' : ''}`);
   let html = '';
   const t = s.tones[0];
+  if (!t && live.drive.preset === 'chirp') {
+    html = '<div class="stats">' + stat('pass-to-pass match', (s.coherence * 100).toFixed(1) + '%', s.coherence > 0.98 ? 'good' : s.coherence > 0.8 ? 'warn' : 'bad') +
+      stat('passes per second', (1000 / live.drive.chirpMs).toFixed(1)) + '</div>';
+  }
   if (t && (s.tones.length === 1 || s.am)) {
     const peak = Math.max(...t.axis, 1e-9);
     const heard = s.lock !== 0 && t.snr > 6, or = v => heard ? v : '—'; // без сигнала фаза и уход — случайные числа
@@ -300,8 +307,11 @@ function drawSensor(s) {
   }
   const cue = $('.cue', card);
   cue.hidden = !c.calibrating;
+  const cal = $('.cal', card);
+  cal.dataset.running = c.calibrating ? '1' : '';
+  cal.textContent = c.calibrating ? 'Stop calibration' : 'Calibrate (42 s)';
   if (c.calibrating) cue.textContent = `${{rest: 'RELAX', lift: 'LIFT THE FOOT', press: 'PRESS INTO THE FLOOR'}[c.cue]} · ${Math.ceil(c.cueLeft)} s · cycle ${c.cycle + 1}/${c.cycles}`;
-  $('.calib', card).textContent = !c.calibrated ? 'pedals not calibrated' :
+  $('.calib', card).textContent = live.drive.preset === 'chirp' ? 'pedal triggers work on a single tone only; use “Record labelled test” to try the sweep' : !c.calibrated ? 'pedals not calibrated' :
     c.staleFreq ? `calibrated at ${c.staleFreq.toFixed(1)} Hz — does not work at this frequency` :
     `self-check ${c.accuracy ? (c.accuracy * 100).toFixed(0) + '%' : '—'}${c.unknown ? ' · unknown pose' : ''}`;
   const islands = $('.islands', card);
@@ -387,7 +397,7 @@ function drawChart() {
 function lockInfo(s) {
   if (s.ageMs > 1000) return ['bad', 'no data'];
   if (live.drive.stop) return ['off', 'emitter stopped'];
-  if (s.lock < 0) return ['off', 'sweep'];
+  if (s.lock < 0) return ['off', 'waiting'];
   if (s.lock === 0) return ['bad', 'NO SIGNAL'];
   if (live.newPose[s.id]) return ['pose', 'pose change'];
   return {1: ['warn', 'phase drift'], 2: ['', 'lock'], 3: ['move', 'movement'], 4: ['react', 'reaction']}[s.lock];
@@ -400,7 +410,7 @@ function chips() {
   items.push([txOk ? (tx.lock ? 'off' : 'warn') : 'bad', txOk ? `clock ${tx.lock ? '±' + tx.errUs.toFixed(0) + ' µs' : 'syncing'}` : 'emitter silent']);
   for (const s of live.sensors) {
     const [cls, text] = lockInfo(s);
-    const short = {3: 'R', 4: 'L'}[s.id] || '#' + s.id; // правая и левая нога
+    const short = {[LEFT_LEG]: 'L', [RIGHT_LEG]: 'R'}[s.id] || '#' + s.id;
     items.push([s.clip && !cls ? 'warn' : cls, `${short}: ${text === 'emitter stopped' ? 'stop' : text}${s.clip ? ' · overload' : ''}`]);
   }
   if (!live.sensors.length) items.push(['bad', 'sensors silent']);
@@ -418,6 +428,11 @@ async function refresh() {
     $('#stop').classList.toggle('on', stopped);
     $('#stop').textContent = stopped ? 'START' : 'STOP';
     chips();
+    const test = live.test, banner = $('#testCue');
+    banner.hidden = !test.cue;
+    if (test.cue) banner.textContent = `${{ready: 'GET READY', rest: 'RELAX', lift: 'LIFT THE FEET', press: 'PRESS INTO THE FLOOR'}[test.cue]} · ${Math.ceil(test.left)} s${test.cue === 'ready' ? '' : ` · cycle ${test.cycle + 1}/${test.cycles}`}`;
+    $('#test').dataset.running = test.cue ? '1' : '';
+    $('#test').textContent = test.cue ? 'Stop test' : 'Record labelled test (1 min)';
     const dump = live.dump;
     $('#dump').classList.toggle('on', dump.active);
     $('#dump').textContent = dump.active ? `● Dump ${dump.mb.toFixed(1)} MB · ${Math.floor(dump.sec)} s` : '● Raw dump';
@@ -451,6 +466,7 @@ $('#stop').onclick = () => {
   const d = drive() || {preset: 'manual', tones: live.drive.tones};
   post('/api/drive', {...d, stop: stopped});
 };
+$('#test').onclick = e => post('/api/test', {cancel: !!e.target.dataset.running});
 $('#dump').onclick = () => post('/api/dump', {on: !live.dump.active});
 buildModes();
 refresh();

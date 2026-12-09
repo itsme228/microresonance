@@ -31,6 +31,8 @@ type server struct {
 	an    *probe.Analyzer
 	cls   *signal.Classifier
 	focus focusState
+	test  labelledTest
+	ref   sweepRef
 }
 
 // DriveFrom переводит протокол в то, что анализатору ждать от датчиков.
@@ -74,6 +76,9 @@ func Register(mux *http.ServeMux, store *httpapi.ConfigStore) {
 	mux.Handle("/", http.FileServer(http.FS(files)))
 	mux.HandleFunc("GET /api/live", s.live)
 	mux.HandleFunc("GET /api/spectrum", s.spectrum)
+	mux.HandleFunc("GET /api/passes", s.passes)
+	mux.HandleFunc("POST /api/test", s.post(s.testAction))
+	mux.HandleFunc("POST /api/zero", s.post(s.zero))
 	mux.HandleFunc("GET /api/scope", s.scope)
 	mux.HandleFunc("GET /api/dynamics", s.dynamics)
 	mux.HandleFunc("GET /api/bands", s.bands)
@@ -172,7 +177,7 @@ func (s *server) apply(m driveMsg) {
 		p.Preset, p.SessionState = "chirp", "running"
 		p.ChirpF0 = clamp(m.ChirpF0, 20, 1800)
 		p.ChirpF1 = clamp(m.ChirpF1, p.ChirpF0+50, 1900)
-		p.ChirpMs = int(clamp(float64(m.ChirpMs), 1000, 60000))
+		p.ChirpMs = int(clamp(float64(m.ChirpMs), 100, 60000))
 	}
 	p.PanicStop = m.Stop
 	p.Mode, p.Channel, p.Linked, p.ReceiverLinked = "stereo", "Both", true, true
@@ -201,6 +206,8 @@ func (s *server) classifier(body *json.Decoder) error {
 	switch m.Action {
 	case "calibrate":
 		s.cls.StartCalibration(m.Sensor, time.Now())
+	case "cancel":
+		s.cls.CancelCalibration(m.Sensor)
 	case "clear":
 		s.cls.Clear(m.Sensor)
 	}
@@ -277,6 +284,9 @@ func (s *server) live(w http.ResponseWriter, _ *http.Request) {
 		if st.Lock == probe.LockNone || st.AgeMs > 1000 {
 			c.Lift, c.Press = 0, 0 // без сигнала курок не должен нажиматься
 		}
+		if p.Preset == "chirp" {
+			c.Lift, c.Press = 0, 0 // классификатор педалей работает только на тоне
+		}
 		classes[strconv.Itoa(int(st.ID))] = c
 		if p := motion.Default.NewPose(st.ID, now, 4*time.Second); p != "" {
 			poses[strconv.Itoa(int(st.ID))] = p
@@ -285,7 +295,7 @@ func (s *server) live(w http.ResponseWriter, _ *http.Request) {
 	out := map[string]any{
 		"drive": driveMsg{Preset: p.Preset, Tones: p.Tones, ChirpF0: p.ChirpF0, ChirpF1: p.ChirpF1, ChirpMs: p.ChirpMs, Stop: p.PanicStop},
 		"tx":    s.an.Tx(now), "sensors": sensors, "class": classes, "newPose": poses,
-		"focus": s.focus.view(), "dump": rawdump.Default.Status(now),
+		"focus": s.focus.view(), "dump": rawdump.Default.Status(now), "test": s.test.view(now),
 	}
 	if p.Preset == "chirp" {
 		out["sweep"] = s.an.Sweep()
@@ -327,6 +337,8 @@ func (s *server) motionAction(body *json.Decoder) error {
 		return err
 	}
 	switch m.Action {
+	case "cancel":
+		motion.Default.CancelCalibration()
 	case "calibrate":
 		motion.Default.StartCalibration(time.Now())
 	case "rename":
@@ -348,6 +360,10 @@ func (s *server) dumpState(now time.Time) []byte {
 		if cue := s.cls.Cue(id, now); cue != "" {
 			cues[strconv.Itoa(int(id))] = cue
 		}
+	}
+	if cue, cycle, _ := s.test.cue(now); cue != "" {
+		cues["test"] = cue
+		cues["cycle"] = strconv.Itoa(cycle)
 	}
 	b, err := json.Marshal(map[string]any{"cue": cues, "drive": driveMsg{Preset: p.Preset, Tones: p.Tones,
 		ChirpF0: p.ChirpF0, ChirpF1: p.ChirpF1, ChirpMs: p.ChirpMs, Stop: p.PanicStop}})

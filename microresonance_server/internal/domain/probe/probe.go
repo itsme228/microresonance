@@ -75,8 +75,7 @@ type sensorState struct {
 	dc      []Vec3 // постоянная составляющая последних окон: наклон и ускорения
 	dcLSM   []Vec3 // то же от акселерометра LSM6DSOX
 
-	sweepAcc []Vec
-	sweepN   []int
+	swp sweepState
 }
 
 // Analyzer накапливает окна всех датчиков.
@@ -161,7 +160,7 @@ func (a *Analyzer) Push(id uint8, x, y, z []float64, tsfUs uint64, gyro float64,
 		if k := driveKey(d); k != a.key {
 			a.key, a.drive = k, d
 			for _, s := range a.sensors {
-				s.ring, s.hist, s.sweepAcc, s.sweepN = nil, nil, nil, nil
+				s.ring, s.hist, s.swp = nil, nil, sweepState{}
 			}
 		}
 	}
@@ -214,9 +213,7 @@ func (a *Analyzer) Push(id uint8, x, y, z []float64, tsfUs uint64, gyro float64,
 
 	t0, dt := float64(tsfUs)*1e-6, 1/s.rate
 	s.rawEnd = t0 + float64(n)*dt
-	if a.drive.Chirp {
-		a.sweep(s, &v, t0, dt)
-	} else {
+	if !a.drive.Chirp {
 		for _, f := range a.drive.Tones {
 			w.z = append(w.z, lockin(&v, t0, dt, f))
 			w.noise = append(w.noise, lockin(&v, t0, dt, noiseFreq(f, a.drive.Tones)))
@@ -233,6 +230,9 @@ func (a *Analyzer) Push(id uint8, x, y, z []float64, tsfUs uint64, gyro float64,
 	if len(w.z) > 0 {
 		h.Z, h.Noise = w.z[0], w.noise[0]
 	}
+	if a.drive.Chirp {
+		a.sweep(s, &v, t0, dt, h.Moving)
+	}
 	s.hist = append(s.hist, h)
 	if len(s.hist) > histLen {
 		s.hist = s.hist[len(s.hist)-histLen:]
@@ -240,32 +240,6 @@ func (a *Analyzer) Push(id uint8, x, y, z []float64, tsfUs uint64, gyro float64,
 	s.ring = append(s.ring, w)
 	if len(s.ring) > ringLen {
 		s.ring = s.ring[len(s.ring)-ringLen:]
-	}
-}
-
-func (a *Analyzer) sweep(s *sensorState, v *[3][]float64, t0, dt float64) {
-	d := a.drive
-	period := float64(d.ChirpMs) / 1000
-	bins := int((d.F1-d.F0)/SweepStep) + 1
-	if period <= 0 || bins <= 1 || bins > 2000 {
-		return
-	}
-	if len(s.sweepAcc) != bins {
-		s.sweepAcc, s.sweepN = make([]Vec, bins), make([]int, bins)
-	}
-	for k := range v[0] {
-		tau := math.Mod(t0+float64(k)*dt, period)
-		f := d.F0 + (d.F1-d.F0)*tau/period
-		b := int((f-d.F0)/SweepStep + 0.5)
-		if b < 0 || b >= bins {
-			continue
-		}
-		ph := 2 * math.Pi * math.Mod(d.F0*tau+0.5*(d.F1-d.F0)/period*tau*tau, 1)
-		sn, cs := math.Sincos(ph)
-		for ax := 0; ax < 3; ax++ {
-			s.sweepAcc[b][ax] += complex(v[ax][k]*sn, v[ax][k]*cs)
-		}
-		s.sweepN[b]++
 	}
 }
 
@@ -356,6 +330,22 @@ type SensorStat struct {
 	Lock    int     `json:"lock"`    // одно из Lock…; LockOff — нет тона (свип)
 	LockSec float64 `json:"lockSec"` // сколько секунд в этом состоянии
 	Losses  int     `json:"losses"`  // сколько раз сигнал пропадал за историю (~30 с)
+
+	Coherence float64 `json:"coherence"` // свип: похожесть двух последних проходов, 0…1
+}
+
+// setLock заполняет состояние по истории; unit — секунд на один её элемент.
+func (st *SensorStat) setLock(states []int, unit float64) {
+	last := len(states) - 1
+	st.Lock = states[last]
+	for i := last; i >= 0 && states[i] == st.Lock; i-- {
+		st.LockSec += unit
+	}
+	for i := 1; i < len(states); i++ {
+		if states[i] == LockNone && states[i-1] != LockNone {
+			st.Losses++
+		}
+	}
 }
 
 func (a *Analyzer) stat(id uint8, s *sensorState, now time.Time) SensorStat {
@@ -368,19 +358,16 @@ func (a *Analyzer) stat(id uint8, s *sensorState, now time.Time) SensorStat {
 	st.Clip = st.Peak >= ClipLevel
 	st.Lock = LockOff
 	if a.drive.Chirp {
+		period := float64(a.drive.ChirpMs) / 1000
+		states, coherence := SweepStates(s.swp.passes, period)
+		if len(states) > 1 {
+			st.setLock(states, period)
+			st.Coherence = coherence[len(coherence)-1]
+		}
 		return st
 	}
 	if states := LockStates(s.hist, trendBlock(0, a.drive.Tones)); len(states) > 0 {
-		last := len(states) - 1
-		st.Lock = states[last]
-		for i := last; i >= 0 && states[i] == st.Lock; i-- {
-			st.LockSec += 120 / s.rate
-		}
-		for i := 1; i < len(states); i++ {
-			if states[i] == LockNone && states[i-1] != LockNone {
-				st.Losses++
-			}
-		}
+		st.setLock(states, 120/s.rate)
 	}
 	for t, f := range a.drive.Tones {
 		m := meanVec(recent, t, false)
@@ -470,35 +457,6 @@ func (a *Analyzer) Snapshot(now time.Time) []SensorStat {
 		if now.Sub(s.last) < 30*time.Second {
 			out = append(out, a.stat(id, s, now))
 		}
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
-	return out
-}
-
-// SweepCurve — отклик датчика по частоте, накопленный по чирпу.
-type SweepCurve struct {
-	ID   uint8     `json:"id"`
-	Freq []float64 `json:"freq"`
-	Amp  []float64 `json:"amp"` // g по трём осям
-}
-
-func (a *Analyzer) Sweep() []SweepCurve {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	out := []SweepCurve{}
-	for id, s := range a.sensors {
-		if len(s.sweepAcc) == 0 {
-			continue
-		}
-		c := SweepCurve{ID: id}
-		for b, v := range s.sweepAcc {
-			if s.sweepN[b] == 0 {
-				continue
-			}
-			c.Freq = append(c.Freq, a.drive.F0+float64(b)*SweepStep)
-			c.Amp = append(c.Amp, 2*v.Norm()/float64(s.sweepN[b]))
-		}
-		out = append(out, c)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out

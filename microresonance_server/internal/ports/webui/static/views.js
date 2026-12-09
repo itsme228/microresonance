@@ -13,7 +13,7 @@ function panel(view, id, build) {
   build(card);
   const box = $('#' + view);
   box.append(card);
-  [...box.children].sort((a, b) => (a.id.endsWith('-4') ? -1 : b.id.endsWith('-4') ? 1 : 0)).forEach(c => box.append(c));
+  [...box.children].sort((a, b) => (a.id.endsWith('-' + LEFT_LEG) ? -1 : b.id.endsWith('-' + LEFT_LEG) ? 1 : 0)).forEach(c => box.append(c));
   return card;
 }
 
@@ -103,7 +103,10 @@ let lastDyn = {};
 function tarePhase() {
   for (const [id, d] of Object.entries(lastDyn)) if (d.phase[0]) tare[id] = d.phase.map(r => r[r.length - 1]);
 }
-addEventListener('keydown', e => { if (tab === 'dyn' && (e.key === 'z' || e.key === 'я')) tarePhase(); });
+addEventListener('keydown', e => {
+  if (tab !== 'dyn' || (e.key !== 'z' && e.key !== 'я')) return;
+  if (live.drive.preset === 'chirp') zeroSweep(false); else tarePhase();
+});
 
 function orbit(canvas, xs, ys, title, stroke) {
   const [g, w, h] = prepare(canvas);
@@ -204,9 +207,116 @@ async function drawXcorr() {
   }
 }
 
-const VIEWS = {scope: drawScope, dyn: drawDyn, bands: drawBands};
+// ── Динамика на свипе: отклонения сразу на всех частотах ─────────────────────
+const STATE_COLOR = ['#D95C5C', '#E98A2B', '', '#6FB7FF', '#B39EF1'];
+const diverge = t => {
+  const k = Math.min(1, Math.abs(t)), to = t > 0 ? [196, 231, 122] : [111, 183, 255];
+  return `rgb(${[17, 20, 23].map((c, n) => Math.round(c + (to[n] - c) * k)).join(',')})`;
+};
+const zeroSweep = reset => post('/api/zero', {reset});
+
+// общая для всех частот задержка (фаза ∝ частоте) — в основном дрожание часов
+let keepDelay = false;
+function removeDelay(d) {
+  const f = d.weak.map((_, b) => d.f0 + d.step * b);
+  d.rows.forEach(r => {
+    let num = 0, den = 0;
+    r.phase.forEach((p, b) => { if (!d.weak[b]) { num += p * f[b]; den += f[b] * f[b]; } });
+    const k = den ? num / den : 0;
+    r.phase = r.phase.map((p, b) => p - k * f[b]);
+  });
+}
+
+// карта: время слева направо, частота снизу вверх, внизу полоска состояний
+function map2d(box, d, pick, limit) {
+  const [g, w, h] = prepare($('canvas', box));
+  if (!d.rows.length) return;
+  const bins = d.weak.length, left = 34, cw = (w - left) / 160, bh = (h - 8) / bins;
+  d.rows.forEach((r, i) => {
+    const x = w - (d.rows.length - i) * cw;
+    pick(r).forEach((v, b) => {
+      g.fillStyle = d.weak[b] ? '#181C1F' : diverge(v / limit);
+      g.fillRect(x, h - 8 - (b + 1) * bh, cw + 0.6, bh + 0.6);
+    });
+    if (STATE_COLOR[r.state]) { g.fillStyle = STATE_COLOR[r.state]; g.fillRect(x, h - 6, cw + 0.6, 6); }
+  });
+  g.fillStyle = '#9A9D8C'; g.font = '11px Inter, sans-serif';
+  const top = d.f0 + d.step * (bins - 1);
+  [d.f0, (d.f0 + top) / 2, top].forEach((f, i) => g.fillText(Math.round(f), 2, [h - 10, (h - 8) / 2, 10][i]));
+}
+
+// сейчас: среднее последних ~0.3 с, по всем частотам одной картинкой
+function profile(box, d) {
+  const [g, w, h] = prepare($('canvas', box));
+  if (!d.rows.length) return;
+  const last = d.rows.slice(-Math.max(1, Math.round(0.3 / d.period)));
+  const mean = key => d.weak.map((_, b) => last.reduce((s, r) => s + r[key][b], 0) / last.length);
+  const bins = d.weak.length, left = 34, bw = (w - left) / bins, mid = (h - 14) / 2;
+  const amp = mean('amp'), phase = mean('phase');
+  amp.forEach((v, b) => {
+    if (d.weak[b]) return;
+    const t = Math.max(-1, Math.min(1, v / 6));
+    g.fillStyle = diverge(t > 0 ? 0.35 + t : -0.35 + t);
+    g.fillRect(left + b * bw, Math.min(mid, mid - t * (mid - 4)), Math.max(1, bw - 1), Math.max(1, Math.abs(t) * (mid - 4)));
+  });
+  line(g, [[left, mid], [w, mid]], '#424638', 1);
+  line(g, phase.map((v, b) => [left + (b + 0.5) * bw, mid - Math.max(-1, Math.min(1, v / 60)) * (mid - 4)]), '#E98A2B', 1.8);
+  g.fillStyle = '#9A9D8C'; g.font = '11px Inter, sans-serif';
+  g.fillText('+6', 2, 12); g.fillText('0', 2, mid + 4); g.fillText('−6', 2, h - 16);
+  const top = d.f0 + d.step * (bins - 1);
+  for (let f = Math.ceil(d.f0 / 100) * 100; f <= top; f += 100) g.fillText(f, left + (f - d.f0) / d.step * bw - 8, h - 2);
+}
+
+async function drawSweepDyn(id) {
+  const d = await getJSON('/api/passes?sensor=' + id);
+  if (!keepDelay) removeDelay(d);
+  const card = panel('dyn', id, c => {
+    c.dataset.kind = 'sweep';
+    c.append(el('div', {class: 'row plot'},
+      el('button', {class: 'btn small', onclick: () => zeroSweep(false)}, 'Zero: now is normal (Z)'),
+      el('button', {class: 'btn small', onclick: () => zeroSweep(true)}, 'Reset zero'),
+      el('button', {class: 'btn small delay', title: 'a delay shared by all frequencies is mostly clock jitter',
+        onclick: () => { keepDelay = !keepDelay; }}, '')),
+      el('div', {class: 'lock'}));
+    plot(c, 'now', 'Now vs reference, every frequency', 130, 'bars: level, dB · <span class="warn">line: phase, ±60°</span>');
+    plot(c, 'amp', 'Level change, ±3 dB', 190, 'time → · Hz ↑');
+    plot(c, 'phase', 'Phase change, ±30°', 190, 'time → · Hz ↑');
+    plot(c, 'total', 'Overall change (RMS over frequencies)', 70, '<span class="good">level, dB ×10</span> · <span class="warn">phase, °</span>');
+    const key = el('p', {class: 'muted'});
+    key.innerHTML = 'blue: less than reference · green: more · strip under the maps: <span class="bad">no signal</span> · <span class="warn">drift</span> · <span class="blue">movement</span> · <span class="violet">reaction</span>';
+    c.append(key);
+  });
+  card.querySelector('.info').textContent = `${Math.round(d.period * 1000)} ms per pass · map spans ${(160 * d.period).toFixed(0)} s · reference: ${d.zeroed ? 'zeroed' : 'average of the map'}`;
+  $('.delay', card).textContent = keepDelay ? 'Common delay: shown' : 'Common delay: removed';
+  const s = live.sensors.find(x => x.id === id), badge = $('.lock', card);
+  if (s) {
+    const [cls, text] = lockInfo(s);
+    badge.className = 'lock ' + cls;
+    badge.textContent = `${text} · passes match ${(s.coherence * 100).toFixed(1)}%`;
+  }
+  profile(plotOf(card, 'now'), d);
+  map2d(plotOf(card, 'amp'), d, r => r.amp, 3);
+  map2d(plotOf(card, 'phase'), d, r => r.phase, 30);
+  const rms = (r, key, k) => {
+    const v = r[key].filter((_, b) => !d.weak[b]);
+    return k * Math.sqrt(v.reduce((a, x) => a + x * x, 0) / (v.length || 1));
+  };
+  series(plotOf(card, 'total'), [d.rows.map(r => rms(r, 'phase', 1)), d.rows.map(r => rms(r, 'amp', 10))],
+    {range: [0, Math.max(20, ...d.rows.map(r => rms(r, 'phase', 1)), ...d.rows.map(r => rms(r, 'amp', 10)))],
+     lock: d.rows.map(r => r.state), colors: ['#E98A2B', '#C4E77A'], fmt: v => v.toFixed(0)});
+}
+
+// в «Динамике» тон и свип рисуются по-разному: чужую карточку пересобираем
+function drawDynAny(id) {
+  const kind = live.drive.preset === 'chirp' ? 'sweep' : 'tone', card = $('#dyn-' + id);
+  if (card && (card.dataset.kind || 'tone') !== kind) card.remove();
+  return kind === 'sweep' ? drawSweepDyn(id) : drawDyn(id);
+}
+
+const VIEWS = {scope: drawScope, dyn: drawDynAny, bands: drawBands};
 async function refreshViews() {
   try {
+    $('#sweepHint').hidden = !live || live.drive.preset !== 'chirp';
     if (live && tab === 'xcorr') await drawXcorr();
     else if (live && VIEWS[tab]) {
       for (const card of [...$('#' + tab).children]) if (!live.sensors.some(s => card.id === `${tab}-${s.id}`)) card.remove();
