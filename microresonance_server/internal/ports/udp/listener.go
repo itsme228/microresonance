@@ -253,6 +253,7 @@ func (l *Listener) Listen() error {
 				iq = signal.LockinIQ(res.RawX, res.RawY, res.RawZ, res.TsfUs, cfg.DemodFreqHz, float64(cfg.AdxlRate))
 				signal.Triggers.Push(res.SensorID, iq, cfg.DemodFreqHz, now)
 				motion.Default.Push(res.SensorID, res.LsmAccelX, res.LsmAccelY, res.LsmAccelZ, res.LsmGyroX, res.LsmGyroY, res.LsmGyroZ, res.TsfUs, now)
+				probe.Default.PushLSMAccel(res.SensorID, res.LsmAccelX, res.LsmAccelY, res.LsmAccelZ)
 				probe.Default.MarkMoving(res.SensorID, motion.Default.Moving(res.SensorID))
 				probe.Default.Push(res.SensorID, res.RawX, res.RawY, res.RawZ, res.TsfUs, spread(res.LsmGyroX, res.LsmGyroY, res.LsmGyroZ), now)
 				probe.Default.PushEMG(res.SensorID, res.Emg)

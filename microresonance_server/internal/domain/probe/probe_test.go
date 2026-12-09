@@ -220,3 +220,37 @@ func TestAccelerometerMotionOnEitherSensor(t *testing.T) {
 		t.Fatalf("motion missed: %d %d", moving(3), moving(4))
 	}
 }
+
+// Второй акселерометр платы тоже даёт движение, но его шум порог не пробивает.
+func TestSecondAccelerometerCounts(t *testing.T) {
+	run := func(step float64) int {
+		a := New()
+		a.SetDriveFunc(func() Drive { return Drive{Tones: []float64{266.7}} })
+		zero, one := make([]float64, 120), make([]float64, 120)
+		for i := range one {
+			one[i] = 1
+		}
+		for w := 0; w < 60; w++ {
+			x := 0.0
+			if w >= 30 && w < 45 {
+				x = step
+			}
+			a.PushLSMAccel(3, []float64{x}, []float64{0}, []float64{1})
+			a.Push(3, zero, zero, one, uint64(10e6+float64(w)*30000), 0, time.Unix(100, 0).Add(time.Duration(w)*30*time.Millisecond))
+		}
+		_, h := a.History(3)
+		n := 0
+		for _, p := range h {
+			if p.Moving {
+				n++
+			}
+		}
+		return n
+	}
+	if n := run(0.046); n != 0 {
+		t.Errorf("measured noise level counted as motion: %d", n)
+	}
+	if n := run(0.2); n == 0 {
+		t.Error("real step missed")
+	}
+}

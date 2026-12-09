@@ -73,6 +73,7 @@ type sensorState struct {
 	emg     float64
 	moving  bool   // по гироскопу
 	dc      []Vec3 // постоянная составляющая последних окон: наклон и ускорения
+	dcLSM   []Vec3 // то же от акселерометра LSM6DSOX
 
 	sweepAcc []Vec
 	sweepN   []int
@@ -225,7 +226,7 @@ func (a *Analyzer) Push(id uint8, x, y, z []float64, tsfUs uint64, gyro float64,
 	if s.dc = append(s.dc, dc); len(s.dc) > dcSpan {
 		s.dc = s.dc[1:]
 	}
-	if s.moving || accelMoved(s.dc) {
+	if s.moving || accelMoved(s.dc, accelStep) || accelMoved(s.dcLSM, lsmStep) {
 		a.moved = now
 	}
 	h := HistPoint{Gyro: gyro, EMG: s.emg, Moving: !a.moved.IsZero() && now.Sub(a.moved) < 150*time.Millisecond}

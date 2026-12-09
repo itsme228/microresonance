@@ -44,8 +44,8 @@ than the other.
 
 The header chip of the emitter only means the board answers and its clock is synchronised.
 Whether the wave arrives is shown per sensor: **no signal**; **lock** (signal well above noise,
-phase steady); **movement** (phase changes while the gyroscope or an accelerometer of any sensor
-shows motion) and **pose change**;
+phase steady); **movement** (phase changes while the gyroscope or either accelerometer (ADXL355,
+LSM6DSOX) of any sensor shows motion) and **pose change**;
 **reaction** (a short phase change with a still sensor, e.g. a muscle tensing); **drift** (the
 phase keeps moving one way for over 3 s with a still sensor, the only alarm of these).
 The Dynamics plots are shaded accordingly and do not draw the phase of noise; pedal triggers
